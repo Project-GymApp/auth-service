@@ -8,6 +8,8 @@ import type { Client } from 'pg';
 import { loadConfig } from '../../src/config/config.schema';
 import { type Listeners, type Wiring, serve, wire } from '../../src/app';
 import type { DeliveryPayload } from '../../src/messaging/delivery-outbox';
+import { hashSecret } from '../../src/crypto/password';
+import { Secret } from '../../src/sensitive';
 import { appUrl, ownerUrl, rawClient } from './db';
 import { Stubs, type StubPerson, type StubTenant } from './stubs';
 import { waitFor } from './wait';
@@ -192,6 +194,28 @@ export class RunningService {
     const res = await this.signIn(gym, password);
     if (res.status !== 200) throw new Error(`sign-in answered ${res.status}`);
     return (await res.json()) as { accessToken: string; refreshToken: string; expiresIn: number };
+  }
+
+  /** An access token for `gym`'s owner carrying exactly `perms` - for permission checks. */
+  token(gym: Gym, perms: readonly string[]): Promise<string> {
+    return this.w.tokens.issue({ tenantId: gym.tenant.tenantId, userId: gym.owner.userId, staffId: gym.owner.staffId!, perms });
+  }
+
+  /** A call to the application port with a bearer token. */
+  authed(token: string, path: string, init: { method?: string; body?: unknown } = {}): Promise<Response> {
+    return this.api(path, { ...init, headers: { authorization: `Bearer ${token}` } });
+  }
+
+  /** Another employee of `gym`, known to People, with a credential and `secret` already set. */
+  async employee(gym: Gym, secret = `employee secret ${randomUUID()}`): Promise<Gym & { secret: string }> {
+    const person = this.stubs.addStaff(gym.tenant.tenantId);
+    await this.owner.query('INSERT INTO credentials (tenant_id, user_id, staff_id, password_hash) VALUES ($1, $2, $3, $4)', [
+      gym.tenant.tenantId,
+      person.userId,
+      person.staffId,
+      await hashSecret(new Secret(secret)),
+    ]);
+    return { tenant: gym.tenant, owner: person, secret };
   }
 
   refresh(refreshToken: string): Promise<Response> {

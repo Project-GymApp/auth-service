@@ -19,7 +19,13 @@ import { RunningService, type Gym } from '../support/service';
  * documented but not yet built are listed as todo, and become required the
  * moment their controller lands.
  */
-type Party = Gym & { secret: string; session: { accessToken: string; refreshToken: string } };
+type Party = Gym & {
+  secret: string;
+  session: { accessToken: string; refreshToken: string };
+  /** An ordinary role of this gym's, and an employee of this gym's with no grants yet. */
+  roleId: string;
+  employeeId: string;
+};
 
 interface Ctx {
   svc: RunningService;
@@ -83,6 +89,86 @@ const CASES: Record<string, (ctx: Ctx) => Promise<void>> = {
     expect(await as(a.session.accessToken)).toBe(none);
     expect(await as(b.session.accessToken)).toBe(none);
   },
+
+  'get /api/v1/permissions': async ({ svc, a, b }) => {
+    // Platform-global: the same answer to every gym.
+    const as = async (p: Party) => (await svc.authed(p.session.accessToken, '/api/v1/permissions')).text();
+    expect(await as(a)).toBe(await as(b));
+  },
+
+  'get /api/v1/roles': async ({ svc, a, b }) => {
+    const res = await svc.authed(a.session.accessToken, '/api/v1/roles?limit=200');
+    expect(res.status).toBe(200);
+    const ids = ((await res.json()) as { items: Array<{ roleId: string }> }).items.map((r) => r.roleId);
+    expect(ids).not.toContain(b.roleId);
+    expect(ids).toContain(a.roleId);
+  },
+
+  'post /api/v1/roles': async ({ svc, a, b }) => {
+    // B's role name, taken in B, is free in A - and creating it touches nothing of B's.
+    const bName = ((await (await svc.authed(b.session.accessToken, `/api/v1/roles/${b.roleId}`)).json()) as { name: string }).name;
+    const res = await svc.authed(a.session.accessToken, '/api/v1/roles', { method: 'POST', body: { name: bName, permissions: [] } });
+    expect(res.status).toBe(201);
+  },
+
+  'get /api/v1/roles/{roleId}': async ({ svc, a, b }) => {
+    expect((await svc.authed(a.session.accessToken, `/api/v1/roles/${b.roleId}`)).status).toBe(404);
+    expect((await svc.authed(a.session.accessToken, `/api/v1/roles/${a.roleId}`)).status).toBe(200);
+  },
+
+  'patch /api/v1/roles/{roleId}': async ({ svc, a, b }) => {
+    const body = { description: 'changed by gym A' };
+    expect((await svc.authed(a.session.accessToken, `/api/v1/roles/${b.roleId}`, { method: 'PATCH', body })).status).toBe(404);
+    expect((await svc.authed(a.session.accessToken, `/api/v1/roles/${a.roleId}`, { method: 'PATCH', body })).status).toBe(200);
+  },
+
+  'put /api/v1/roles/{roleId}/permissions': async ({ svc, a, b }) => {
+    const body = { permissions: ['roles.write'] };
+    expect((await svc.authed(a.session.accessToken, `/api/v1/roles/${b.roleId}/permissions`, { method: 'PUT', body })).status).toBe(404);
+    expect((await svc.authed(a.session.accessToken, `/api/v1/roles/${a.roleId}/permissions`, { method: 'PUT', body })).status).toBe(200);
+  },
+
+  'post /api/v1/roles/{roleId}/deactivate': async ({ svc, a, b }) => {
+    expect((await svc.authed(a.session.accessToken, `/api/v1/roles/${b.roleId}/deactivate`, { method: 'POST' })).status).toBe(404);
+    expect((await svc.authed(a.session.accessToken, `/api/v1/roles/${a.roleId}/deactivate`, { method: 'POST' })).status).toBe(200);
+    await svc.authed(a.session.accessToken, `/api/v1/roles/${a.roleId}/reactivate`, { method: 'POST' });
+  },
+
+  'post /api/v1/roles/{roleId}/reactivate': async ({ svc, a, b }) => {
+    expect((await svc.authed(a.session.accessToken, `/api/v1/roles/${b.roleId}/reactivate`, { method: 'POST' })).status).toBe(404);
+    expect((await svc.authed(a.session.accessToken, `/api/v1/roles/${a.roleId}/reactivate`, { method: 'POST' })).status).toBe(200);
+  },
+
+  'put /api/v1/staff/{staffId}/roles/{roleId}': async ({ svc, a, b }) => {
+    const put = (staffId: string, roleId: string) =>
+      svc.authed(a.session.accessToken, `/api/v1/staff/${staffId}/roles/${roleId}`, { method: 'PUT' }).then((r) => r.status);
+    expect(await put(a.employeeId, b.roleId)).toBe(404); // B's role
+    expect(await put(b.employeeId, a.roleId)).toBe(404); // B's employee
+    expect(await put(a.employeeId, a.roleId)).toBe(204);
+  },
+
+  'delete /api/v1/staff/{staffId}/roles/{roleId}': async ({ svc, a, b }) => {
+    const del = (staffId: string, roleId: string) =>
+      svc.authed(a.session.accessToken, `/api/v1/staff/${staffId}/roles/${roleId}`, { method: 'DELETE' }).then((r) => r.status);
+    expect(await del(b.employeeId, b.roleId)).toBe(404); // B's role is not found in A
+    expect(await del(b.employeeId, a.roleId)).toBe(204); // nothing held in A; B's assignment untouched
+    expect(await del(a.employeeId, a.roleId)).toBe(204);
+  },
+
+  'put /api/v1/staff/{staffId}/permissions/{code}': async ({ svc, a, b }) => {
+    const put = (staffId: string) =>
+      svc.authed(a.session.accessToken, `/api/v1/staff/${staffId}/permissions/clients.update`, { method: 'PUT' }).then((r) => r.status);
+    expect(await put(b.employeeId)).toBe(404);
+    expect(await put(a.employeeId)).toBe(204);
+  },
+
+  'delete /api/v1/staff/{staffId}/permissions/{code}': async ({ svc, a, b }) => {
+    // B's employee holds clients.read directly in B; A cannot reach it.
+    const del = (staffId: string) =>
+      svc.authed(a.session.accessToken, `/api/v1/staff/${staffId}/permissions/clients.read`, { method: 'DELETE' }).then((r) => r.status);
+    expect(await del(b.employeeId)).toBe(204);
+    expect(await del(a.employeeId)).toBe(204);
+  },
 };
 
 /** The same token, with another gym's id where its tenant prefix goes (research R-003). */
@@ -96,9 +182,19 @@ describe('isolation: cross-tenant', () => {
   let svc: RunningService;
   let ctx: Ctx;
 
+  /** A gym with an owner session, an ordinary role, and an employee who holds it and one direct grant. */
   async function party(): Promise<Party> {
     const g = await svc.activatedOwner();
-    return { ...g, session: await svc.session(g, g.secret) };
+    const session = await svc.session(g, g.secret);
+    const res = await svc.authed(session.accessToken, '/api/v1/roles', {
+      method: 'POST',
+      body: { name: `Recepción ${g.tenant.slug}`, permissions: ['clients.read'] },
+    });
+    const roleId = ((await res.json()) as { roleId: string }).roleId;
+    const employeeId = svc.stubs.addStaff(g.tenant.tenantId).staffId!;
+    await svc.authed(session.accessToken, `/api/v1/staff/${employeeId}/roles/${roleId}`, { method: 'PUT' });
+    await svc.authed(session.accessToken, `/api/v1/staff/${employeeId}/permissions/clients.read`, { method: 'PUT' });
+    return { ...g, session, roleId, employeeId };
   }
 
   /** Every row of B's, in every tenant-scoped table and both outboxes. */

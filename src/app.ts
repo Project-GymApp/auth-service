@@ -29,6 +29,11 @@ import { OwnerController } from './api/operator/owner.controller';
 import { SecretController } from './api/auth/secret.controller';
 import { SessionController } from './api/auth/session.controller';
 import { JwksController } from './api/internal/jwks.controller';
+import { RolesController } from './api/roles/roles.controller';
+import { AssignmentsController } from './api/staff/assignments.controller';
+import { CatalogController } from './api/permissions/catalog.controller';
+import { Roles } from './domain/roles';
+import { Assignments } from './domain/assignments';
 import { Sessions } from './domain/sessions';
 import { SignIn } from './domain/sign-in';
 
@@ -58,12 +63,21 @@ export interface Wiring {
   readonly redemption: Redemption;
   readonly sessions: Sessions;
   readonly signIn: SignIn;
+  readonly roles: Roles;
+  readonly assignments: Assignments;
   start(): Promise<void>;
   stop(): Promise<void>;
 }
 
 /** Tenant-facing API and JWKS, port 8083. Grows with each user-story phase. */
-export const API_CONTROLLERS: Type[] = [SecretController, SessionController, JwksController];
+export const API_CONTROLLERS: Type[] = [
+  SecretController,
+  SessionController,
+  JwksController,
+  CatalogController,
+  RolesController,
+  AssignmentsController,
+];
 
 /** Provisioning step 4, port 9083 - and nowhere else. */
 export const OPERATOR_CONTROLLERS: Type[] = [OwnerController];
@@ -95,6 +109,8 @@ export function wire(config: AppConfig): Wiring {
     accessSeconds: config.ACCESS_TOKEN_TTL_SECONDS,
     refreshHours: config.REFRESH_TOKEN_TTL_HOURS,
   });
+  const roles = new Roles(catalog);
+  const assignments = new Assignments(people, roles, catalog);
   const signIn = new SignIn(people, organization, sessions, metrics, {
     threshold: config.LOCKOUT_THRESHOLD,
     minutes: config.LOCKOUT_MINUTES,
@@ -119,6 +135,8 @@ export function wire(config: AppConfig): Wiring {
     redemption,
     sessions,
     signIn,
+    roles,
+    assignments,
     async start() {
       await broker.start(); // never throws
       // Registered now, attached whenever the broker is (re)connected.
@@ -149,6 +167,8 @@ function provide(w: Wiring) {
     { provide: Redemption, useValue: w.redemption },
     { provide: Sessions, useValue: w.sessions },
     { provide: SignIn, useValue: w.signIn },
+    { provide: Roles, useValue: w.roles },
+    { provide: Assignments, useValue: w.assignments },
   ];
 }
 
