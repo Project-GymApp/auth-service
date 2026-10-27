@@ -4,6 +4,7 @@ import type { OrganizationClient } from '../clients/organization.client';
 import { DependencyUnavailable } from '../clients/http';
 import { hashSecret, needsRehash, verifyDummy, verifySecret } from '../crypto/password';
 import type { Metrics } from '../observability/metrics';
+import { Logger } from '../observability/logging';
 import { setContextTenant } from '../observability/correlation';
 import { ApiError } from '../api/error.filter';
 import type { EmailAddress, Secret } from '../sensitive';
@@ -24,7 +25,9 @@ import type { Sessions, TokenPair } from './sessions';
  * Every refusal - unknown gym, unknown person, no staff profile, inactive,
  * never set, locked, wrong secret, gym not usable, People or Organization
  * down - is the same 401 with the same body (FR-027, FR-028). The reason
- * reaches only an aggregate metric.
+ * reaches only an aggregate metric and a log line carrying the tenant, the
+ * correlation id and the outcome class - never the password, the stored hash,
+ * the address or anything else about the person (US8 AS-8).
  */
 export interface SignInRequest {
   readonly tenantSlug: string;
@@ -47,6 +50,8 @@ interface Target {
 }
 
 export class SignIn {
+  private readonly log = new Logger('sign-in');
+
   constructor(
     private readonly people: PeopleClient,
     private readonly organization: OrganizationClient,
@@ -87,6 +92,7 @@ export class SignIn {
       return this.sessions.issue(tx, { tenantId: t.tenantId, userId: t.userId, staffId: t.staffId });
     });
     this.metrics.outcome(t.tenantId, 'sign_in', 'success');
+    this.log.info('sign-in', { outcome: 'success' });
     return pair;
   }
 
@@ -126,6 +132,8 @@ export class SignIn {
 
   private refuse(tenantId: string | undefined, reason: string): never {
     this.metrics.outcome(tenantId, 'sign_in', reason);
+    // The tenant comes from the request context, set once the short code resolved.
+    this.log.info('sign-in refused', { outcome: reason });
     throw invalidCredentials();
   }
 }
