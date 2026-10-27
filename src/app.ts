@@ -25,6 +25,7 @@ import { Redemption } from './domain/redemption';
 import { OwnerController } from './api/operator/owner.controller';
 import { SecretController } from './api/auth/secret.controller';
 import { SessionController } from './api/auth/session.controller';
+import { JwksController } from './api/internal/jwks.controller';
 import { Sessions } from './domain/sessions';
 import { SignIn } from './domain/sign-in';
 
@@ -57,7 +58,7 @@ export interface Wiring {
 }
 
 /** Tenant-facing API and JWKS, port 8083. Grows with each user-story phase. */
-export const API_CONTROLLERS: Type[] = [SecretController, SessionController];
+export const API_CONTROLLERS: Type[] = [SecretController, SessionController, JwksController];
 
 /** Provisioning step 4, port 9083 - and nowhere else. */
 export const OPERATOR_CONTROLLERS: Type[] = [OwnerController];

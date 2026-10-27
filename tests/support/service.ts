@@ -48,34 +48,63 @@ export interface Gym {
 
 export class RunningService {
   private constructor(
-    readonly w: Wiring,
-    readonly l: Listeners,
+    public w: Wiring,
+    public l: Listeners,
     readonly stubs: Stubs,
     readonly owner: Client,
+    private readonly env: NodeJS.ProcessEnv,
   ) {}
 
-  static async start(over: Record<string, string> = {}): Promise<RunningService> {
+  /** `prepareKeys` may add files to the signing-keys directory before the keys load. */
+  static async start(over: Record<string, string> = {}, prepareKeys?: (dir: string) => void): Promise<RunningService> {
     const stubs = await Stubs.start();
-    const w = wire(
-      loadConfig(
-        testEnv({
-          DATABASE_URL: appUrl(),
-          BROKER_URL: process.env.TEST_AMQP_URL!,
-          PEOPLE_BASE_URL: stubs.peopleUrl,
-          ORGANIZATION_BASE_URL: stubs.organizationUrl,
-          DEPENDENCY_TIMEOUT_MS: '300',
-          ...over,
-        }),
-      ),
-    );
+    const env = testEnv({
+      DATABASE_URL: appUrl(),
+      BROKER_URL: process.env.TEST_AMQP_URL!,
+      PEOPLE_BASE_URL: stubs.peopleUrl,
+      ORGANIZATION_BASE_URL: stubs.organizationUrl,
+      DEPENDENCY_TIMEOUT_MS: '300',
+      ...over,
+    });
+    prepareKeys?.(env.AUTH_SIGNING_KEYS_DIR!);
+    const w = wire(loadConfig(env));
     await w.broker.start();
     await waitFor(() => w.broker.isConnected, 10_000, 'broker');
     const l = await serve(w, { application: 0, operator: 0, management: 0 });
-    return new RunningService(w, l, stubs, await rawClient(ownerUrl()));
+    return new RunningService(w, l, stubs, await rawClient(ownerUrl()), env);
+  }
+
+  get keysDir(): string {
+    return this.env.AUTH_SIGNING_KEYS_DIR!;
+  }
+
+  /**
+   * A configuration deploy: stop, re-read configuration and keys, start again
+   * with the application on the SAME port, so a verifier keeps its JWKS URL.
+   */
+  async restart(over: Record<string, string> = {}): Promise<void> {
+    const port = (this.l.application.getHttpServer().address() as AddressInfo).port;
+    await this.stopListening();
+    await this.w.stop();
+    Object.assign(this.env, over);
+    this.w = wire(loadConfig(this.env));
+    await this.w.broker.start();
+    await waitFor(() => this.w.broker.isConnected, 10_000, 'broker');
+    this.l = await serve(this.w, { application: port, operator: 0, management: 0 });
+    this.listening = true;
+  }
+
+  private listening = true;
+
+  /** Closes the three listeners - this service becomes unreachable. Idempotent. */
+  async stopListening(): Promise<void> {
+    if (!this.listening) return;
+    this.listening = false;
+    for (const s of Object.values(this.l)) await s.close();
   }
 
   async close(): Promise<void> {
-    for (const s of Object.values(this.l)) await s.close();
+    await this.stopListening();
     await this.w.stop();
     await this.stubs.stop();
     await this.owner.end();
