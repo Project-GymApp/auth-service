@@ -20,6 +20,10 @@ import { PermissionGuard } from './security/permission.guard';
 import { OPERATOR_CREDENTIAL, OperatorGuard } from './security/operator.guard';
 import { ErrorFilter } from './api/error.filter';
 import { correlationMiddleware } from './observability/correlation';
+import { Provisioning } from './domain/provisioning';
+import { Redemption } from './domain/redemption';
+import { OwnerController } from './api/operator/owner.controller';
+import { SecretController } from './api/auth/secret.controller';
 
 /**
  * Composition root: builds every collaborator once, and the three Nest
@@ -41,15 +45,17 @@ export interface Wiring {
   readonly organization: OrganizationClient;
   readonly broker: Broker;
   readonly relay: Relay;
+  readonly provisioning: Provisioning;
+  readonly redemption: Redemption;
   start(): Promise<void>;
   stop(): Promise<void>;
 }
 
-/** Tenant-facing API and JWKS, port 8083. Filled by the user-story phases. */
-export const API_CONTROLLERS: Type[] = [];
+/** Tenant-facing API and JWKS, port 8083. Grows with each user-story phase. */
+export const API_CONTROLLERS: Type[] = [SecretController];
 
 /** Provisioning step 4, port 9083 - and nowhere else. */
-export const OPERATOR_CONTROLLERS: Type[] = [];
+export const OPERATOR_CONTROLLERS: Type[] = [OwnerController];
 
 export function wire(config: AppConfig): Wiring {
   const log = new Logger('app');
@@ -64,6 +70,11 @@ export function wire(config: AppConfig): Wiring {
   const broker = new Broker(config.BROKER_URL);
   const relay = new Relay(broker, cipher, metrics);
   const deliveries = new DeliveryOutbox(cipher, config.DELIVERY_CEILING_HOURS, metrics);
+  const provisioning = new Provisioning(people, organization, deliveries, config.ACTIVATION_TTL_HOURS * 3_600_000);
+  const redemption = new Redemption(people, organization, deliveries, metrics, {
+    min: config.SECRET_MIN_LENGTH,
+    max: config.SECRET_MAX_LENGTH,
+  });
 
   openDatabase(config.DATABASE_URL);
 
@@ -79,6 +90,8 @@ export function wire(config: AppConfig): Wiring {
     organization,
     broker,
     relay,
+    provisioning,
+    redemption,
     async start() {
       await broker.start(); // never throws
       relay.start(config.RELAY_INTERVAL_MS);
@@ -103,6 +116,8 @@ function provide(w: Wiring) {
     { provide: OrganizationClient, useValue: w.organization },
     { provide: DeliveryOutbox, useValue: w.deliveries },
     { provide: SigningKeys, useValue: w.keys },
+    { provide: Provisioning, useValue: w.provisioning },
+    { provide: Redemption, useValue: w.redemption },
   ];
 }
 

@@ -2,6 +2,7 @@ import { type ArgumentsHost, Catch, type ExceptionFilter, HttpException } from '
 import type { Request, Response } from 'express';
 import { currentContext } from '../observability/correlation';
 import { Logger, errorCode } from '../observability/logging';
+import { DependencyUnavailable } from '../clients/http';
 
 /**
  * 001's error shape (001 contracts/README.md, *Error shape*) for every
@@ -71,6 +72,11 @@ export class ErrorFilter implements ExceptionFilter {
     let detail: string | undefined;
     let fields: readonly string[] = [];
 
+    if (exception instanceof DependencyUnavailable) {
+      // A consumed contract failed and nothing proceeded (FR-071). Paths that
+      // must refuse uniformly instead (sign-in) catch it before it gets here.
+      exception = ApiError.dependencyUnavailable();
+    }
     if (exception instanceof ApiError) {
       ({ status, slug, title, detail, fields } = exception);
     } else if (exception instanceof HttpException) {
@@ -81,7 +87,7 @@ export class ErrorFilter implements ExceptionFilter {
       [slug, title] = ['internal', 'Internal error'];
     }
 
-    if (status >= 500) this.log.error('request failed', { outcome: slug, failureClass: errorCode(exception) });
+    if (status >= 500 && status !== 503) this.log.error('request failed', { outcome: slug, failureClass: errorCode(exception) });
 
     res.status(status).json({
       type: TYPE_BASE + slug,

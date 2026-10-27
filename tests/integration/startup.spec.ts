@@ -1,40 +1,15 @@
-import { generateKeyPairSync, randomBytes } from 'node:crypto';
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import type { AddressInfo } from 'node:net';
-import type { INestApplication } from '@nestjs/common';
 import { loadConfig } from '../../src/config/config.schema';
 import { type Listeners, type Wiring, serve, wire } from '../../src/app';
 import { appUrl } from '../support/db';
+import { testEnv, urlOf } from '../support/service';
 
 /**
  * The Phase 2 checkpoint: the service starts with nothing else running,
  * reports live, and is ready exactly when its own database is (FR-095,
  * SC-031). Bad configuration refuses to start without echoing a value.
  */
-const OPERATOR_CREDENTIAL = 'operator-credential-for-tests-0123456789';
-
-function env(over: Record<string, string> = {}): NodeJS.ProcessEnv {
-  const dir = mkdtempSync(join(tmpdir(), 'auth-keys-'));
-  const pem = generateKeyPairSync('rsa', { modulusLength: 3072 }).privateKey.export({ type: 'pkcs8', format: 'pem' });
-  writeFileSync(join(dir, 'k-1.pem'), pem);
-  return {
-    DATABASE_URL: 'postgres://auth_app:x@127.0.0.1:1/auth',
-    MIGRATION_DATABASE_URL: 'postgres://auth_owner:x@127.0.0.1:1/auth',
-    BROKER_URL: 'amqp://virtue:virtue@127.0.0.1:1',
-    PEOPLE_BASE_URL: 'http://127.0.0.1:1',
-    ORGANIZATION_BASE_URL: 'http://127.0.0.1:1',
-    AUTH_SIGNING_KEYS_DIR: dir,
-    AUTH_SIGNING_KID: 'k-1',
-    AUTH_OUTBOX_KEY: randomBytes(32).toString('base64'),
-    AUTH_OPERATOR_CREDENTIAL: OPERATOR_CREDENTIAL,
-    ...over,
-  };
-}
-
-const url = (app: INestApplication, path: string) =>
-  `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}${path}`;
+const env = testEnv;
+const url = urlOf;
 
 async function boot(e: NodeJS.ProcessEnv): Promise<{ w: Wiring; l: Listeners }> {
   const w = wire(loadConfig(e));

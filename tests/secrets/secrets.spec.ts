@@ -1,6 +1,7 @@
 import { Logger } from '../../src/observability/logging';
 import { Secret } from '../../src/sensitive';
 import { SecretsHarness } from './harness';
+import { RunningService } from '../support/service';
 import { SCENARIOS, REQUIRED_PATHS } from './scenarios';
 
 /**
@@ -50,11 +51,19 @@ describe('secrets: the harness catches a leak (positive control)', () => {
 });
 
 describe('secrets: every path is proven clean', () => {
+  let svc: RunningService;
+
+  beforeAll(async () => {
+    svc = await RunningService.start();
+  });
+
+  afterAll(() => svc.close());
+
   it.each(REQUIRED_PATHS)('%s', async (path) => {
     const scenario = SCENARIOS[path];
     if (!scenario) {
       throw new Error(`No secrets scenario yet for "${path}" - it lands with the phase that builds it`);
     }
-    await scenario();
+    await scenario({ svc });
   });
 });

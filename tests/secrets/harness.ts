@@ -73,9 +73,15 @@ export class SecretsHarness {
     }
   }
 
-  /** After the relay drains, the delivery outbox holds nothing at all (R-009, SC-005). */
-  async assertDeliveryOutboxEmpty(owner: Client, where: string): Promise<void> {
-    const { rows } = await owner.query<{ n: string }>('SELECT count(*) AS n FROM delivery_outbox');
+  /**
+   * After the relay drains, the delivery outbox holds nothing for the tenants
+   * the scenario touched (R-009, SC-005). Scoped by tenant because a reused
+   * test database can hold other runs' rows, sealed under other keys.
+   */
+  async assertDeliveryOutboxEmpty(owner: Client, where: string, tenantIds: string[]): Promise<void> {
+    const { rows } = await owner.query<{ n: string }>('SELECT count(*) AS n FROM delivery_outbox WHERE tenant_id = ANY($1)', [
+      tenantIds,
+    ]);
     if (Number(rows[0].n) !== 0) {
       throw new Error(`SC-005 violated on the "${where}" path: delivery_outbox still holds ${rows[0].n} row(s) after the relay drained`);
     }
@@ -101,6 +107,16 @@ export class SecretsHarness {
   async stopBroker(): Promise<void> {
     await this.channel?.close().catch(() => undefined);
     await this.conn?.close().catch(() => undefined);
+  }
+
+  /**
+   * The control for a scenario: `value` DID reach `where`. A clean result
+   * means nothing if the capture never saw the channel at all.
+   */
+  assertSeenIn(where: string, value: string): void {
+    if (!this.captured.some((c) => c.where === where && c.text.includes(value))) {
+      throw new Error(`control failed: expected the watched value in "${where}", which captured nothing matching`);
+    }
   }
 
   /**

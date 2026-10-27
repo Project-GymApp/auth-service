@@ -1,0 +1,160 @@
+import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { AddressInfo } from 'node:net';
+import type { INestApplication } from '@nestjs/common';
+import type { Client } from 'pg';
+import { loadConfig } from '../../src/config/config.schema';
+import { type Listeners, type Wiring, serve, wire } from '../../src/app';
+import type { DeliveryPayload } from '../../src/messaging/delivery-outbox';
+import { appUrl, ownerUrl, rawClient } from './db';
+import { Stubs, type StubPerson, type StubTenant } from './stubs';
+import { waitFor } from './wait';
+
+/**
+ * The whole service against the test PostgreSQL and RabbitMQ, with People and
+ * Organization as contract stubs. The relay does NOT run on a timer here:
+ * a test drains it when it wants, so it can read a delivery request before it
+ * is published and deleted.
+ */
+export const OPERATOR_CREDENTIAL = 'operator-credential-for-tests-0123456789';
+
+export function testEnv(over: Record<string, string> = {}): NodeJS.ProcessEnv {
+  const dir = mkdtempSync(join(tmpdir(), 'auth-keys-'));
+  const pem = generateKeyPairSync('rsa', { modulusLength: 3072 }).privateKey.export({ type: 'pkcs8', format: 'pem' });
+  writeFileSync(join(dir, 'k-1.pem'), pem);
+  return {
+    DATABASE_URL: 'postgres://auth_app:x@127.0.0.1:1/auth',
+    MIGRATION_DATABASE_URL: 'postgres://auth_owner:x@127.0.0.1:1/auth',
+    BROKER_URL: 'amqp://virtue:virtue@127.0.0.1:1',
+    PEOPLE_BASE_URL: 'http://127.0.0.1:1',
+    ORGANIZATION_BASE_URL: 'http://127.0.0.1:1',
+    AUTH_SIGNING_KEYS_DIR: dir,
+    AUTH_SIGNING_KID: 'k-1',
+    AUTH_OUTBOX_KEY: randomBytes(32).toString('base64'),
+    AUTH_OPERATOR_CREDENTIAL: OPERATOR_CREDENTIAL,
+    ...over,
+  };
+}
+
+export const urlOf = (app: INestApplication, path: string) =>
+  `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}${path}`;
+
+export interface Gym {
+  tenant: StubTenant;
+  owner: StubPerson;
+}
+
+export class RunningService {
+  private constructor(
+    readonly w: Wiring,
+    readonly l: Listeners,
+    readonly stubs: Stubs,
+    readonly owner: Client,
+  ) {}
+
+  static async start(over: Record<string, string> = {}): Promise<RunningService> {
+    const stubs = await Stubs.start();
+    const w = wire(
+      loadConfig(
+        testEnv({
+          DATABASE_URL: appUrl(),
+          BROKER_URL: process.env.TEST_AMQP_URL!,
+          PEOPLE_BASE_URL: stubs.peopleUrl,
+          ORGANIZATION_BASE_URL: stubs.organizationUrl,
+          DEPENDENCY_TIMEOUT_MS: '300',
+          ...over,
+        }),
+      ),
+    );
+    await w.broker.start();
+    await waitFor(() => w.broker.isConnected, 10_000, 'broker');
+    const l = await serve(w, { application: 0, operator: 0, management: 0 });
+    return new RunningService(w, l, stubs, await rawClient(ownerUrl()));
+  }
+
+  async close(): Promise<void> {
+    for (const s of Object.values(this.l)) await s.close();
+    await this.w.stop();
+    await this.stubs.stop();
+    await this.owner.end();
+  }
+
+  /** A provisioned-to-step-3 gym: tenant in Organization, active owner in People. */
+  gym(): Gym {
+    const tenant = this.stubs.addTenant({ provisioningState: 'OWNER_PENDING' });
+    return { tenant, owner: this.stubs.addStaff(tenant.tenantId) };
+  }
+
+  api(path: string, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}): Promise<Response> {
+    return this.call(this.l.application, path, init);
+  }
+
+  operator(path: string, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}): Promise<Response> {
+    return this.call(this.l.operator, path, {
+      ...init,
+      headers: { 'x-operator-credential': OPERATOR_CREDENTIAL, ...init.headers },
+    });
+  }
+
+  provisionOwner(gym: Gym, displayName = 'Ana Ruiz'): Promise<Response> {
+    return this.provisionOwnerWith(gym, {}, displayName);
+  }
+
+  provisionOwnerWith(gym: Gym, headers: Record<string, string>, displayName = 'Ana Ruiz'): Promise<Response> {
+    return this.operator(`/operator/v1/tenants/${gym.tenant.tenantId}/owner`, {
+      method: 'PUT',
+      body: { staffId: gym.owner.staffId, email: gym.owner.email, displayName },
+      headers,
+    });
+  }
+
+  /** Delivery requests waiting for this tenant, decrypted - a privileged read only a test makes. */
+  async pendingDeliveries(tenantId: string): Promise<DeliveryPayload[]> {
+    const { rows } = await this.owner.query(
+      'SELECT id, ciphertext, iv, auth_tag FROM delivery_outbox WHERE tenant_id = $1 ORDER BY occurred_at',
+      [tenantId],
+    );
+    return rows.map((r) =>
+      JSON.parse(this.w.cipher.open({ ciphertext: r.ciphertext, iv: r.iv, authTag: r.auth_tag }, r.id)),
+    );
+  }
+
+  /** The capability in the newest ACTIVATION or PASSWORD_RECOVERY request for this tenant. */
+  async latestCapability(tenantId: string): Promise<string> {
+    const withCap = (await this.pendingDeliveries(tenantId)).filter((d) => d.capability);
+    if (!withCap.length) throw new Error('no capability-bearing delivery request pending');
+    return withCap[withCap.length - 1].capability!;
+  }
+
+  async notices(tenantId: string, eventType?: string): Promise<Array<{ eventType: string; payload: Record<string, unknown>; actorType: string }>> {
+    const { rows } = await this.owner.query(
+      `SELECT payload FROM outbox WHERE tenant_id = $1 ${eventType ? 'AND event_type = $2' : ''} ORDER BY occurred_at`,
+      eventType ? [tenantId, eventType] : [tenantId],
+    );
+    return rows.map((r) => r.payload);
+  }
+
+  /** Provision an owner and activate them with `secret`. */
+  async activatedOwner(secret = `correct horse ${randomUUID()}`): Promise<Gym & { secret: string }> {
+    const gym = this.gym();
+    const res = await this.provisionOwner(gym);
+    if (res.status !== 200) throw new Error(`provisioning answered ${res.status}`);
+    const capability = await this.latestCapability(gym.tenant.tenantId);
+    const redeemed = await this.api('/api/v1/auth/secret', {
+      method: 'POST',
+      body: { tenantSlug: gym.tenant.slug, capability, email: gym.owner.email, secret },
+    });
+    if (redeemed.status !== 204) throw new Error(`redemption answered ${redeemed.status}`);
+    return { ...gym, secret };
+  }
+
+  private call(app: INestApplication, path: string, init: { method?: string; body?: unknown; headers?: Record<string, string> }): Promise<Response> {
+    return fetch(urlOf(app, path), {
+      method: init.method ?? 'GET',
+      headers: { ...(init.body !== undefined ? { 'content-type': 'application/json' } : {}), ...init.headers },
+      body: init.body === undefined ? undefined : typeof init.body === 'string' ? init.body : JSON.stringify(init.body),
+    });
+  }
+}
