@@ -1,0 +1,58 @@
+import type { Channel } from 'amqplib';
+
+/**
+ * Broker topology (contracts/README.md; 001 events.md, *Routing*).
+ *
+ * - `auth`: this service's notices, topic, routing key = eventType.
+ * - `notification`: 005's exchange; delivery requests go to `message.send`.
+ * - One durable queue per consumed event, bound to its producer's exchange,
+ *   each with its own dead-letter queue. A message with no resolvable tenant
+ *   goes there - never defaulted (FR-080).
+ *
+ * Asserting another service's exchange with the same arguments it declares
+ * is idempotent, and lets this service start before its producers have.
+ */
+export const AUTH_EXCHANGE = 'auth';
+export const NOTIFICATION_EXCHANGE = 'notification';
+export const SEND_ROUTING_KEY = 'message.send';
+export const DEAD_LETTER_EXCHANGE = 'auth.dlx';
+
+export interface ConsumedQueue {
+  readonly queue: string;
+  readonly exchange: string;
+  readonly routingKey: string;
+}
+
+export const CONSUMED: readonly ConsumedQueue[] = [
+  { queue: 'auth.people.staff-deactivated', exchange: 'virtue.people', routingKey: 'people.staff.deactivated' },
+  {
+    queue: 'auth.organization.tenant-suspended',
+    exchange: 'virtue.organization',
+    routingKey: 'organization.tenant.suspended',
+  },
+  {
+    queue: 'auth.organization.tenant-reactivated',
+    exchange: 'virtue.organization',
+    routingKey: 'organization.tenant.reactivated',
+  },
+];
+
+export const deadLetterQueue = (queue: string) => `${queue}.dlq`;
+
+export async function declareTopology(channel: Channel): Promise<void> {
+  await channel.assertExchange(AUTH_EXCHANGE, 'topic', { durable: true });
+  await channel.assertExchange(NOTIFICATION_EXCHANGE, 'topic', { durable: true });
+  await channel.assertExchange(DEAD_LETTER_EXCHANGE, 'direct', { durable: true });
+
+  for (const c of CONSUMED) {
+    await channel.assertExchange(c.exchange, 'topic', { durable: true });
+    await channel.assertQueue(deadLetterQueue(c.queue), { durable: true });
+    await channel.bindQueue(deadLetterQueue(c.queue), DEAD_LETTER_EXCHANGE, c.queue);
+    await channel.assertQueue(c.queue, {
+      durable: true,
+      deadLetterExchange: DEAD_LETTER_EXCHANGE,
+      deadLetterRoutingKey: c.queue,
+    });
+    await channel.bindQueue(c.queue, c.exchange, c.routingKey);
+  }
+}

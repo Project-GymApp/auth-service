@@ -1,0 +1,657 @@
+openapi: 3.1.0
+info:
+  title: Virtue Auth Service
+  version: 1.0.0
+  description: >
+    Published contracts C11, C12 and C13, the tenant-facing administration API, and provisioning
+    step 4. Source: specs/004-auth-service/contracts/README.md. Written before the endpoints exist
+    (FR-067); tests/contract/openapi-conformance.spec.ts fails if the application serves a route
+    this document does not describe.
+
+    Every error is 001's error shape. Sign-in refusals are one 401 and recovery is always 202,
+    byte-identical across every case (SC-007, SC-008). Another tenant's record is 404, never 403.
+servers:
+  - url: http://localhost:8083
+    description: Application - /api/v1 and /internal/v1
+  - url: http://localhost:9083
+    description: Operator - /operator/v1 only, never published
+
+tags:
+  - name: sign-in
+    description: C11 and the credential lifecycle. No session required unless stated.
+  - name: administration
+    description: Roles, assignments, direct grants and the catalog. Staff session required.
+  - name: internal
+    description: C13. Private network.
+  - name: operator
+    description: Port 9083. Static operator credential; any staff session refused.
+
+paths:
+  /api/v1/auth/sign-in:
+    post:
+      tags: [sign-in]
+      operationId: signIn
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tenantSlug, email, password]
+              additionalProperties: false
+              properties:
+                tenantSlug: { type: string, minLength: 1 }
+                email: { type: string, minLength: 1 }
+                password: { type: string, minLength: 1 }
+      responses:
+        '200': { $ref: '#/components/responses/TokenPair' }
+        '401':
+          description: Every refusal - unknown gym, unknown person, no staff profile, wrong password, not set, locked, gym not usable, or a dependency unreachable (R-006).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/v1/auth/refresh:
+    post:
+      tags: [sign-in]
+      operationId: refresh
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshTokenBody' }
+      responses:
+        '200': { $ref: '#/components/responses/TokenPair' }
+        '401':
+          description: Unknown, retired or expired token; staff inactive; gym not usable; or a dependency unreachable - the token is not consumed (R-007).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /api/v1/auth/revoke:
+    post:
+      tags: [sign-in]
+      operationId: revoke
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefreshTokenBody' }
+      responses:
+        '204': { description: Always, whether or not the token was live. }
+
+  /api/v1/auth/recovery:
+    post:
+      tags: [sign-in]
+      operationId: requestRecovery
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tenantSlug, email]
+              additionalProperties: false
+              properties:
+                tenantSlug: { type: string, minLength: 1 }
+                email: { type: string, minLength: 1 }
+      responses:
+        '202': { description: Always, sent before any work is done (R-008). Empty body. }
+
+  /api/v1/auth/secret:
+    post:
+      tags: [sign-in]
+      operationId: redeemCapability
+      description: >
+        Sets a secret through an activation or recovery capability. Retires the capability and every
+        refresh token of that staff member; clears lock and failure count; requests PASSWORD_CHANGED
+        unless the occasion is ACTIVATION.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tenantSlug, capability, email, secret]
+              additionalProperties: false
+              properties:
+                tenantSlug: { type: string, minLength: 1 }
+                capability: { type: string, minLength: 1 }
+                email: { type: string, minLength: 1 }
+                secret: { $ref: '#/components/schemas/SecretValue' }
+      responses:
+        '204': { description: Secret set. }
+        '401':
+          description: Capability used, expired, superseded or unknown, or the email is not the capability's own person.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/SecretOutOfBounds' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+
+  /api/v1/auth/secret/change:
+    post:
+      tags: [sign-in]
+      operationId: changeSecret
+      security: [{ session: [] }]
+      description: Retires every refresh token of the caller and returns a fresh pair (R-015).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentSecret, newSecret, email]
+              additionalProperties: false
+              properties:
+                currentSecret: { type: string, minLength: 1 }
+                newSecret: { $ref: '#/components/schemas/SecretValue' }
+                email: { type: string, minLength: 1 }
+      responses:
+        '200': { $ref: '#/components/responses/TokenPair' }
+        '401':
+          description: No session, current secret wrong, or the email does not resolve to the session's user.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/SecretOutOfBounds' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+
+  /api/v1/permissions:
+    get:
+      tags: [administration]
+      operationId: listPermissions
+      security: [{ session: [] }]
+      description: The platform catalog. Any session (FR-089).
+      responses:
+        '200':
+          description: The whole catalog.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Permission' } }
+                  nextCursor: { type: [string, 'null'] }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/roles:
+    get:
+      tags: [administration]
+      operationId: listRoles
+      security: [{ session: [roles.read] }]
+      parameters:
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Cursor' }
+      responses:
+        '200':
+          description: This gym's roles.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Role' } }
+                  nextCursor: { type: [string, 'null'] }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [administration]
+      operationId: createRole
+      security: [{ session: [roles.write] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, permissions]
+              additionalProperties: false
+              properties:
+                name: { $ref: '#/components/schemas/RoleName' }
+                description: { type: [string, 'null'], maxLength: 1000 }
+                permissions: { $ref: '#/components/schemas/PermissionCodes' }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Role' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /api/v1/roles/{roleId}:
+    parameters:
+      - { $ref: '#/components/parameters/RoleId' }
+    get:
+      tags: [administration]
+      operationId: getRole
+      security: [{ session: [roles.read] }]
+      responses:
+        '200':
+          description: The role.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Role' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [administration]
+      operationId: updateRole
+      security: [{ session: [roles.write] }]
+      description: Rename or describe. Allowed on the protected role (FR-055).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                name: { $ref: '#/components/schemas/RoleName' }
+                description: { type: [string, 'null'], maxLength: 1000 }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Role' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/roles/{roleId}/permissions:
+    parameters:
+      - { $ref: '#/components/parameters/RoleId' }
+    put:
+      tags: [administration]
+      operationId: replaceRoleComposition
+      security: [{ session: [roles.write] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [permissions]
+              additionalProperties: false
+              properties:
+                permissions: { $ref: '#/components/schemas/PermissionCodes' }
+      responses:
+        '200':
+          description: Recomposed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Role' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /api/v1/roles/{roleId}/deactivate:
+    parameters:
+      - { $ref: '#/components/parameters/RoleId' }
+    post:
+      tags: [administration]
+      operationId: deactivateRole
+      security: [{ session: [roles.write] }]
+      responses:
+        '200':
+          description: Deactivated, or already inactive.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Role' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/roles/{roleId}/reactivate:
+    parameters:
+      - { $ref: '#/components/parameters/RoleId' }
+    post:
+      tags: [administration]
+      operationId: reactivateRole
+      security: [{ session: [roles.write] }]
+      responses:
+        '200':
+          description: Active.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Role' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/staff/{staffId}/authorization:
+    parameters:
+      - { $ref: '#/components/parameters/StaffId' }
+    get:
+      tags: [administration]
+      operationId: getStaffAuthorization
+      security: [{ session: [staff_authorization.read] }]
+      description: C12. Administrative display only - never for authorizing a request (FR-064, FR-068).
+      responses:
+        '200':
+          description: Roles, direct grants and their union.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StaffAuthorization' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/staff/{staffId}/roles/{roleId}:
+    parameters:
+      - { $ref: '#/components/parameters/StaffId' }
+      - { $ref: '#/components/parameters/RoleId' }
+    put:
+      tags: [administration]
+      operationId: assignRole
+      security: [{ session: [staff_authorization.write] }]
+      description: Idempotent.
+      responses:
+        '204': { description: Assigned, or already held. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+    delete:
+      tags: [administration]
+      operationId: removeRole
+      security: [{ session: [staff_authorization.write] }]
+      description: An unassignment, recorded as removed_at. Nothing is deleted (FR-050).
+      responses:
+        '204': { description: Removed, or not held. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/staff/{staffId}/permissions/{code}:
+    parameters:
+      - { $ref: '#/components/parameters/StaffId' }
+      - name: code
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/PermissionCode' }
+    put:
+      tags: [administration]
+      operationId: grantPermission
+      security: [{ session: [staff_authorization.write] }]
+      description: Idempotent.
+      responses:
+        '204': { description: Granted, or already held. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+    delete:
+      tags: [administration]
+      operationId: revokePermission
+      security: [{ session: [staff_authorization.write] }]
+      responses:
+        '204': { description: Removed, or not held. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /internal/v1/.well-known/jwks.json:
+    get:
+      tags: [internal]
+      operationId: jwks
+      description: C13. Every key present is published; one signs (R-005).
+      responses:
+        '200':
+          description: Public keys.
+          headers:
+            Cache-Control:
+              schema: { type: string, const: max-age=300 }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [keys]
+                properties:
+                  keys:
+                    type: array
+                    minItems: 1
+                    items:
+                      type: object
+                      required: [kty, kid, n, e, use, alg]
+                      additionalProperties: false
+                      properties:
+                        kty: { const: RSA }
+                        kid: { type: string }
+                        n: { type: string }
+                        e: { const: AQAB }
+                        use: { const: sig }
+                        alg: { const: RS256 }
+
+  /operator/v1/tenants/{tenantId}/owner:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [operator]
+      operationId: provisionOwner
+      security: [{ operator: [] }]
+      description: >
+        Provisioning step 4. Idempotent on (tenantId, staffId) (FR-059): no second credential, role or
+        assignment; a fresh activation capability supersedes the last. email and displayName go only
+        into the encrypted delivery request. No secret accepted or returned (FR-011).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [staffId, email, displayName]
+              additionalProperties: false
+              properties:
+                staffId: { type: string, format: uuid }
+                email: { type: string, minLength: 1 }
+                displayName: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        '200':
+          description: Provisioned. Names no address.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [credentialId, roleId, activationExpiresAt]
+                additionalProperties: false
+                properties:
+                  credentialId: { type: string, format: uuid }
+                  roleId: { type: string, format: uuid }
+                  activationExpiresAt: { type: string, format: date-time }
+        '401':
+          description: Missing or wrong operator credential, or any Authorization header presented.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+
+components:
+  securitySchemes:
+    session:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: RS256 access token (001 tokens.md). Scopes name the permission code required.
+    operator:
+      type: apiKey
+      in: header
+      name: X-Operator-Credential
+
+  parameters:
+    RoleId:
+      name: roleId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    StaffId:
+      name: staffId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    Cursor:
+      name: cursor
+      in: query
+      schema: { type: string }
+
+  responses:
+    TokenPair:
+      description: A session.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [accessToken, refreshToken, expiresIn]
+            additionalProperties: false
+            properties:
+              accessToken: { type: string }
+              refreshToken: { type: string }
+              expiresIn: { type: integer, const: 600 }
+    Unauthorized:
+      description: No valid session.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: The session lacks the permission. Never used for another tenant's record.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Unknown, inactive, or another gym's - one response for all.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: role_name_taken, or protected_role with a reason naming the rule (FR-054).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unprocessable:
+      description: unknown_permission, or a field out of bounds.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Error' }
+    SecretOutOfBounds:
+      description: Secret outside 12-128 characters (FR-020).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Error' }
+    DependencyUnavailable:
+      description: People or Organization unreachable. Safe to retry.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    Error:
+      type: object
+      description: 001 contracts/README.md, Error shape. Never echoes the request.
+      required: [type, title, status, instance, errors]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        correlationId: { type: string }
+        errors:
+          type: array
+          items:
+            type: object
+            required: [field]
+            properties:
+              field: { type: string }
+
+    RefreshTokenBody:
+      type: object
+      required: [refreshToken]
+      additionalProperties: false
+      properties:
+        refreshToken: { type: string, minLength: 1 }
+
+    SecretValue:
+      type: string
+      minLength: 12
+      maxLength: 128
+      description: Bounds are configuration (FR-020); no composition rules.
+
+    PermissionCode:
+      type: string
+      pattern: '^[a-z_]+\.[a-z_]+$'
+
+    PermissionCodes:
+      type: array
+      uniqueItems: true
+      items: { $ref: '#/components/schemas/PermissionCode' }
+
+    Permission:
+      type: object
+      required: [code, module, name, description]
+      properties:
+        code: { $ref: '#/components/schemas/PermissionCode' }
+        module: { type: string }
+        name: { type: string }
+        description: { type: string }
+
+    RoleName:
+      type: string
+      minLength: 1
+      maxLength: 100
+
+    Role:
+      type: object
+      required: [roleId, name, description, protected, status, permissions]
+      properties:
+        roleId: { type: string, format: uuid }
+        name: { $ref: '#/components/schemas/RoleName' }
+        description: { type: [string, 'null'] }
+        protected: { type: boolean }
+        status: { enum: [ACTIVE, INACTIVE] }
+        permissions:
+          description: For the protected role, the whole catalog (R-012).
+          type: array
+          items: { $ref: '#/components/schemas/PermissionCode' }
+
+    StaffAuthorization:
+      type: object
+      required: [staffId, fromRoles, direct, effective]
+      properties:
+        staffId: { type: string, format: uuid }
+        fromRoles:
+          type: array
+          items:
+            type: object
+            required: [roleId, roleName, protected, permissions]
+            properties:
+              roleId: { type: string, format: uuid }
+              roleName: { type: string }
+              protected: { type: boolean }
+              permissions: { type: array, items: { $ref: '#/components/schemas/PermissionCode' } }
+        direct: { type: array, items: { $ref: '#/components/schemas/PermissionCode' } }
+        effective:
+          description: The union (FR-074).
+          type: array
+          items: { $ref: '#/components/schemas/PermissionCode' }

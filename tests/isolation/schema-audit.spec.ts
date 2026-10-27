@@ -1,0 +1,57 @@
+import type { Client } from 'pg';
+import { TENANT_SCOPED, ownerUrl, rawClient } from '../support/db';
+
+/**
+ * Ported from 002's SchemaAuditTest.
+ *
+ * Catches the failure this service is most likely to suffer later: someone
+ * adds a tenant-scoped table and forgets its policy. It would work perfectly in
+ * every functional test and leak silently in production.
+ */
+/** Carry a tenant_id but are system tables drained by the relay (data-model.md). */
+const DELIBERATELY_UNSCOPED_WITH_TENANT = ['outbox', 'delivery_outbox'];
+
+describe('isolation: schema audit', () => {
+  let owner: Client;
+
+  beforeAll(async () => {
+    owner = await rawClient(ownerUrl());
+  });
+
+  afterAll(async () => {
+    await owner.end();
+  });
+
+  it('every table with a tenant_id column, but the two outboxes, has RLS enabled AND forced with a policy', async () => {
+    const { rows } = await owner.query<{ table: string; enabled: boolean; forced: boolean; policies: string }>(`
+      SELECT c.relname AS table, c.relrowsecurity AS enabled, c.relforcerowsecurity AS forced,
+             (SELECT count(*) FROM pg_policy p WHERE p.polrelid = c.oid) AS policies
+        FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'public'
+       WHERE c.relkind = 'r'
+         AND EXISTS (SELECT 1 FROM pg_attribute a
+                      WHERE a.attrelid = c.oid AND a.attname = 'tenant_id' AND NOT a.attisdropped)`);
+
+    const scoped = rows.filter((r) => !DELIBERATELY_UNSCOPED_WITH_TENANT.includes(r.table));
+    for (const r of scoped) {
+      expect({ table: r.table, enabled: r.enabled, forced: r.forced }).toEqual({
+        table: r.table,
+        enabled: true,
+        forced: true,
+      });
+      expect(Number(r.policies)).toBeGreaterThan(0);
+    }
+    // A new tenant-scoped table must be added to the list deliberately.
+    expect(scoped.map((r) => r.table).sort()).toEqual([...TENANT_SCOPED].sort());
+  });
+
+  it('no table without a tenant_id has appeared unaccounted for', async () => {
+    const { rows } = await owner.query<{ table: string }>(`
+      SELECT c.relname AS table FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'public'
+       WHERE c.relkind = 'r'
+         AND NOT EXISTS (SELECT 1 FROM pg_attribute a
+                          WHERE a.attrelid = c.oid AND a.attname = 'tenant_id' AND NOT a.attisdropped)`);
+    expect(rows.map((r) => r.table).sort()).toEqual(['permissions', 'schema_migrations']);
+  });
+});

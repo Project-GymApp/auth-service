@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The catalog test (SC-021) reads both services' Permissions.java. A
+      # missing path fails it - it is never skipped (research R-013).
+      - uses: actions/checkout@v4
+        with:
+          repository: Project-GymApp/organization-service
+          ref: develop
+          path: deps/organization-service
+      - uses: actions/checkout@v4
+        with:
+          repository: Project-GymApp/people-service
+          ref: develop
+          path: deps/people-service
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      # Testcontainers starts PostgreSQL and RabbitMQ on the Linux runner. The
+      # secrets suite runs first (tests/sequencer.js).
+      - run: pnpm test
+        env:
+          ORGANIZATION_REPO: ${{ github.workspace }}/deps/organization-service
+          PEOPLE_REPO: ${{ github.workspace }}/deps/people-service

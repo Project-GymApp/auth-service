@@ -1,0 +1,23 @@
+# Node
+node_modules/
+dist/
+build/
+coverage/
+*.log
+
+# Local env - never commit a key or credential (Constitution IX)
+.env
+.env.local
+.env.*.local
+
+# Signing keys. A private key in git mints sessions for every tenant.
+keys/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.tmp
+deps/

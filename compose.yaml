@@ -1,0 +1,36 @@
+# PostgreSQL and RabbitMQ for local development.
+#
+# The database is private to this service. `auth_owner` owns the tables and
+# runs migrations; migration 001 creates `auth_app`, the restricted role the
+# service connects as (data-model.md, *Database roles*).
+#
+# Host port 5435, not 5432: People and Organization already take the low ports
+# on a developer machine running the platform.
+services:
+  postgres:
+    image: postgres:17-alpine
+    ports:
+      - "5435:5432"
+    environment:
+      POSTGRES_DB: auth
+      POSTGRES_USER: auth_owner
+      POSTGRES_PASSWORD: owner_password
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "auth_owner", "-d", "auth"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: virtue
+      RABBITMQ_DEFAULT_PASS: virtue
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
