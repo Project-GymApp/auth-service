@@ -1,4 +1,4 @@
-import amqplib, { type ChannelModel, type ConfirmChannel } from 'amqplib';
+import amqplib, { type Channel, type ChannelModel, type ConfirmChannel } from 'amqplib';
 import { declareTopology } from './topology';
 import { Logger, errorCode } from '../observability/logging';
 
@@ -12,10 +12,19 @@ import { Logger, errorCode } from '../observability/logging';
  * Publishing uses a confirm channel. A publish resolves only once the broker
  * has taken responsibility for the message - the relay deletes a delivery
  * request on exactly that, and on nothing weaker (research R-009).
+ *
+ * Consuming uses a second channel with manual acknowledgement. Handlers are
+ * registered once and re-attached after every reconnect, so a broker outage
+ * delays consumption and loses nothing: the messages wait in durable queues.
  */
+export type Verdict = 'ack' | 'dead-letter';
+export type MessageHandler = (content: Buffer) => Promise<Verdict>;
+
 export class Broker {
   private connection?: ChannelModel;
   private channel?: ConfirmChannel;
+  private consumeChannel?: Channel;
+  private readonly handlers = new Map<string, MessageHandler>();
   private stopped = false;
   private reconnectTimer?: NodeJS.Timeout;
   private readonly log = new Logger('broker');
@@ -43,8 +52,13 @@ export class Broker {
       const channel = await connection.createConfirmChannel();
       channel.on('error', () => undefined);
       await declareTopology(channel);
+      const consumeChannel = await connection.createChannel();
+      consumeChannel.on('error', () => undefined);
+      await consumeChannel.prefetch(10);
       this.connection = connection;
       this.channel = channel;
+      this.consumeChannel = consumeChannel;
+      for (const [queue, handler] of this.handlers) await this.attach(queue, handler);
       this.log.info('connected to broker');
     } catch (err) {
       this.handleDrop(`connect failed: ${errorCode(err)}`);
@@ -53,12 +67,36 @@ export class Broker {
 
   private handleDrop(reason: string): void {
     this.channel = undefined;
+    this.consumeChannel = undefined;
     this.connection = undefined;
     if (this.stopped) return;
     this.log.warn('broker unavailable, will retry', { detail: reason });
     clearTimeout(this.reconnectTimer);
     this.reconnectTimer = setTimeout(() => void this.connect(), this.reconnectDelayMs);
     this.reconnectTimer.unref?.();
+  }
+
+  /** Registers a handler for `queue`; attaches now if connected, and after every reconnect. */
+  async consume(queue: string, handler: MessageHandler): Promise<void> {
+    this.handlers.set(queue, handler);
+    if (this.consumeChannel) await this.attach(queue, handler);
+  }
+
+  private async attach(queue: string, handler: MessageHandler): Promise<void> {
+    const ch = this.consumeChannel!;
+    await ch.consume(
+      queue,
+      (msg) => {
+        if (!msg) return;
+        handler(msg.content).then(
+          // 'dead-letter' is a nack without requeue: the queue's DLX takes it (FR-080).
+          (verdict) => (verdict === 'ack' ? ch.ack(msg) : ch.nack(msg, false, false)),
+          // A handler that throws has not decided; the message goes back to wait.
+          () => ch.nack(msg, false, true),
+        ).catch(() => undefined); // channel closed under us; redelivery follows
+      },
+      { noAck: false },
+    );
   }
 
   /** Resolves on the broker's confirm; rejects when disconnected or nacked. */
@@ -84,12 +122,14 @@ export class Broker {
     this.stopped = true;
     clearTimeout(this.reconnectTimer);
     try {
+      await this.consumeChannel?.close();
       await this.channel?.close();
       await this.connection?.close();
     } catch {
       // Closing a broken connection is not an error worth reporting.
     }
     this.channel = undefined;
+    this.consumeChannel = undefined;
     this.connection = undefined;
   }
 }

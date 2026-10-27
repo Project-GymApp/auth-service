@@ -70,6 +70,7 @@ export class RunningService {
     const w = wire(loadConfig(env));
     await w.broker.start();
     await waitFor(() => w.broker.isConnected, 10_000, 'broker');
+    for (const c of w.consumers) await c.start();
     const l = await serve(w, { application: 0, operator: 0, management: 0 });
     return new RunningService(w, l, stubs, await rawClient(ownerUrl()), env);
   }
@@ -90,6 +91,7 @@ export class RunningService {
     this.w = wire(loadConfig(this.env));
     await this.w.broker.start();
     await waitFor(() => this.w.broker.isConnected, 10_000, 'broker');
+    for (const c of this.w.consumers) await c.start();
     this.l = await serve(this.w, { application: port, operator: 0, management: 0 });
     this.listening = true;
   }

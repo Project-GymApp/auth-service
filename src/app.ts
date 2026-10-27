@@ -11,6 +11,9 @@ import { OrganizationClient } from './clients/organization.client';
 import { Broker } from './messaging/broker';
 import { DeliveryOutbox } from './messaging/delivery-outbox';
 import { Relay } from './messaging/relay';
+import { staffDeactivatedConsumer } from './messaging/consumers/staff-deactivated.consumer';
+import { tenantSuspendedConsumer } from './messaging/consumers/tenant-suspended.consumer';
+import { tenantReactivatedConsumer } from './messaging/consumers/tenant-reactivated.consumer';
 import { Catalog } from './domain/catalog';
 import { Metrics } from './observability/metrics';
 import { Logger, errorCode } from './observability/logging';
@@ -49,6 +52,8 @@ export interface Wiring {
   readonly organization: OrganizationClient;
   readonly broker: Broker;
   readonly relay: Relay;
+  /** People's and Organization's notices this service acts on (research R-011). */
+  readonly consumers: ReadonlyArray<{ start(): Promise<void> }>;
   readonly provisioning: Provisioning;
   readonly redemption: Redemption;
   readonly sessions: Sessions;
@@ -76,6 +81,11 @@ export function wire(config: AppConfig): Wiring {
   const broker = new Broker(config.BROKER_URL);
   const relay = new Relay(broker, cipher, metrics);
   const deliveries = new DeliveryOutbox(cipher, config.DELIVERY_CEILING_HOURS, metrics);
+  const consumers = [
+    staffDeactivatedConsumer(broker),
+    tenantSuspendedConsumer(broker),
+    tenantReactivatedConsumer(broker),
+  ];
   const provisioning = new Provisioning(people, organization, deliveries, config.ACTIVATION_TTL_HOURS * 3_600_000);
   const redemption = new Redemption(people, organization, deliveries, metrics, {
     min: config.SECRET_MIN_LENGTH,
@@ -104,12 +114,15 @@ export function wire(config: AppConfig): Wiring {
     organization,
     broker,
     relay,
+    consumers,
     provisioning,
     redemption,
     sessions,
     signIn,
     async start() {
       await broker.start(); // never throws
+      // Registered now, attached whenever the broker is (re)connected.
+      for (const c of consumers) await c.start();
       relay.start(config.RELAY_INTERVAL_MS);
       // A database down at start is not fatal: readiness reports it and the
       // catalog loads on first use.

@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { withTenant } from '../../src/persistence/db';
 import { issueCapability } from '../../src/domain/capabilities';
+import amqplib from 'amqplib';
 import type { RunningService } from '../support/service';
+import { waitFor } from '../support/wait';
 import { SecretsHarness } from './harness';
 
 /**
@@ -199,6 +201,41 @@ export const SCENARIOS: Partial<Record<SecretsPath, (ctx: SecretsContext) => Pro
       h.watch(g.owner.email, g.secret, refreshToken);
       h.record('response', await (await svc.revoke(refreshToken)).text());
       h.record('response', await (await svc.revoke(refreshToken)).text());
+    }),
+
+  'staff deactivated': ({ svc }) =>
+    prove(svc, 'staff deactivated', async (h, touched) => {
+      const g = await svc.activatedOwner();
+      const t = g.tenant.tenantId;
+      touched.push(t);
+      const { refreshToken } = await svc.session(g, g.secret);
+      const { capability } = await withTenant(t, async (tx) => {
+        const { rows } = await tx.query<{ id: string }>('SELECT id FROM credentials');
+        return issueCapability(tx, t, rows[0].id, 'RECOVERY', 30 * 60_000);
+      });
+      h.watch(g.owner.email, g.secret, refreshToken, capability);
+
+      const conn = await amqplib.connect(process.env.TEST_AMQP_URL!);
+      const ch = await conn.createChannel();
+      const body = {
+        eventId: randomUUID(),
+        eventType: 'people.staff.deactivated',
+        eventVersion: 1,
+        tenantId: t,
+        occurredAt: new Date().toISOString(),
+        actorType: 'SYSTEM',
+        actorStaffId: null,
+        payload: { staffId: g.owner.staffId },
+      };
+      ch.publish('virtue.people', body.eventType, Buffer.from(JSON.stringify(body)));
+      await ch.close();
+      await conn.close();
+      await waitFor(
+        async () => (await svc.owner.query('SELECT 1 FROM credentials WHERE staff_id = $1', [g.owner.staffId])).rowCount === 0,
+        10_000,
+        'credential destroyed',
+      );
+      h.record('response', await (await svc.refresh(refreshToken)).text());
     }),
 };
 

@@ -1,0 +1,15 @@
+import { z } from 'zod';
+import type { Broker } from '../broker';
+import { Consumer, type ConsumerOptions } from './consumer';
+
+/**
+ * `organization.tenant.reactivated` (research R-011): nothing to change.
+ * Sign-in asks C7a and renewal asks C7 on every call, so a reactivated gym
+ * can sign in again the moment Organization says so. The message is still
+ * validated - one without a tenant is dead-lettered like any other.
+ */
+const payload = z.object({}).passthrough();
+
+export function tenantReactivatedConsumer(broker: Broker, options?: ConsumerOptions) {
+  return new Consumer(broker, 'auth.organization.tenant-reactivated', payload, async () => undefined, options);
+}
