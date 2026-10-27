@@ -104,7 +104,122 @@ export const SCENARIOS: Partial<Record<SecretsPath, (ctx: SecretsContext) => Pro
       h.record('response', await (await redeem(svc, gym.tenant.slug, capability, gym.owner.email, secret)).text());
       svc.stubs.mode.organization = 'answer';
     }),
+
+  'sign-in: success': ({ svc }) =>
+    prove(svc, 'sign-in success', async (h, touched) => {
+      const g = await svc.activatedOwner();
+      touched.push(g.tenant.tenantId);
+      h.watch(g.owner.email, g.secret);
+      const res = await svc.signIn(g, g.secret);
+      const body = await res.text();
+      const refreshToken = JSON.parse(body).refreshToken as string;
+      h.watch(refreshToken);
+      // The pair's holder is its one legitimate destination.
+      h.record(HOLDER, body);
+      return () => h.assertSeenIn(HOLDER, refreshToken);
+    }),
+
+  'sign-in: wrong password': ({ svc }) =>
+    signInRefusal(svc, 'sign-in wrong password', async (g) => svc.signIn(g, `not the secret ${randomUUID()}`)),
+
+  'sign-in: unknown person': ({ svc }) =>
+    signInRefusal(svc, 'sign-in unknown person', async (g, h) => {
+      const stranger = `stranger-${randomUUID().slice(0, 8)}@example.test`;
+      h.watch(stranger);
+      return svc.signIn(g, g.secret, stranger);
+    }),
+
+  'sign-in: credential not set': ({ svc }) =>
+    prove(svc, 'sign-in not set', async (h, touched) => {
+      const g = svc.gym();
+      touched.push(g.tenant.tenantId);
+      await svc.provisionOwner(g);
+      g.tenant.provisioningState = 'COMPLETE';
+      const attempt = `guessed secret ${randomUUID()}`;
+      h.watch(g.owner.email, attempt, await svc.latestCapability(g.tenant.tenantId));
+      h.record('response', await (await svc.signIn(g, attempt)).text());
+    }),
+
+  'sign-in: locked': ({ svc }) =>
+    signInRefusal(svc, 'sign-in locked', async (g, h) => {
+      for (let i = 0; i < 5; i++) {
+        const wrong = `wrong secret ${i} ${randomUUID()}`;
+        h.watch(wrong);
+        h.record('response', await (await svc.signIn(g, wrong)).text());
+      }
+      return svc.signIn(g, g.secret);
+    }),
+
+  'sign-in: dependency unavailable': ({ svc }) =>
+    signInRefusal(svc, 'sign-in dependency unavailable', async (g, h) => {
+      svc.stubs.mode.organization = 'hang';
+      h.record('response', await (await svc.signIn(g, g.secret)).text());
+      svc.stubs.mode.organization = 'answer';
+      svc.stubs.mode.people = 'refuse';
+      try {
+        return await svc.signIn(g, g.secret);
+      } finally {
+        svc.stubs.mode.people = 'answer';
+      }
+    }),
+
+  'renewal: success': ({ svc }) =>
+    prove(svc, 'renewal success', async (h, touched) => {
+      const g = await svc.activatedOwner();
+      touched.push(g.tenant.tenantId);
+      const first = await svc.session(g, g.secret);
+      h.watch(g.owner.email, g.secret, first.refreshToken);
+      const body = await (await svc.refresh(first.refreshToken)).text();
+      const next = JSON.parse(body).refreshToken as string;
+      h.watch(next);
+      h.record(HOLDER, body);
+      return () => h.assertSeenIn(HOLDER, next);
+    }),
+
+  'renewal: refused': ({ svc }) =>
+    prove(svc, 'renewal refused', async (h, touched) => {
+      const g = await svc.activatedOwner();
+      touched.push(g.tenant.tenantId);
+      const { refreshToken } = await svc.session(g, g.secret);
+      const forged = `forged-refresh-${randomUUID()}`;
+      h.watch(g.owner.email, g.secret, refreshToken, forged);
+      h.record('response', await (await svc.refresh(forged)).text());
+      svc.stubs.mode.people = 'refuse';
+      h.record('response', await (await svc.refresh(refreshToken)).text());
+      svc.stubs.mode.people = 'answer';
+      await svc.revoke(refreshToken);
+      h.record('response', await (await svc.refresh(refreshToken)).text());
+    }),
+
+  'sign-out': ({ svc }) =>
+    prove(svc, 'sign-out', async (h, touched) => {
+      const g = await svc.activatedOwner();
+      touched.push(g.tenant.tenantId);
+      const { refreshToken } = await svc.session(g, g.secret);
+      h.watch(g.owner.email, g.secret, refreshToken);
+      h.record('response', await (await svc.revoke(refreshToken)).text());
+      h.record('response', await (await svc.revoke(refreshToken)).text());
+    }),
 };
+
+/** Where a token pair legitimately goes: back to the person who asked for it. */
+const HOLDER = 'response to the holder';
+
+/** A refusal against an activated owner: the attempt's response is searched along with everything else. */
+function signInRefusal(
+  svc: RunningService,
+  where: string,
+  attempt: (g: Awaited<ReturnType<RunningService['activatedOwner']>>, h: SecretsHarness) => Promise<Response>,
+): Promise<void> {
+  return prove(svc, where, async (h, touched) => {
+    const g = await svc.activatedOwner();
+    touched.push(g.tenant.tenantId);
+    h.watch(g.owner.email, g.secret);
+    const res = await attempt(g, h);
+    if (res.status !== 401) throw new Error(`${where}: expected 401, got ${res.status}`);
+    h.record('response', await res.text());
+  });
+}
 
 function redeem(svc: RunningService, tenantSlug: string, capability: string, email: string, secret: string): Promise<Response> {
   return svc.api('/api/v1/auth/secret', { method: 'POST', body: { tenantSlug, capability, email, secret } });
@@ -113,9 +228,10 @@ function redeem(svc: RunningService, tenantSlug: string, capability: string, ema
 /**
  * Runs `action` under capture, drains the relay, then searches everything.
  *
- * Two places legitimately carry an address or capability, and only these:
- * the C1 body to People (FR-070) and the delivery request to Notification
- * (FR-009a). Each is allowed by name.
+ * Three places legitimately carry a watched value, and only these: the C1
+ * body to People (FR-070), the delivery request to Notification (FR-009a),
+ * and a token pair handed back to the person who asked for it. Each is
+ * allowed by name.
  */
 async function prove(
   svc: RunningService,
@@ -145,6 +261,7 @@ async function prove(
   await h.assertDeliveryOutboxEmpty(svc.owner, where, touched);
   control?.();
   h.assertClean(where, {
-    allow: (w) => w === 'broker notification/message.send' || w === 'outbound people POST /internal/v1/people/resolve-login',
+    allow: (w) =>
+      w === HOLDER || w === 'broker notification/message.send' || w === 'outbound people POST /internal/v1/people/resolve-login',
   });
 }

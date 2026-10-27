@@ -12,8 +12,7 @@ type Provisioned = { credentialId: string; roleId: string; activationExpiresAt: 
  * User Story 1 end to end (FR-011, FR-053, FR-058-FR-060, SC-025): provision,
  * redeem, and what a retry, a client-only person and a recovery redemption do.
  *
- * AS-3 - a never-set credential cannot sign in - is proven at the state it
- * depends on (no hash) here, and through sign-in itself once T066 lands.
+ * AS-3 - a never-set credential cannot sign in - through sign-in itself.
  */
 describe('provisioning and activation', () => {
   let svc: RunningService;
@@ -104,11 +103,22 @@ describe('provisioning and activation', () => {
     expect(await svc.pendingDeliveries(gym.tenant.tenantId)).toEqual([]);
   });
 
-  it('AS-3 (state): a never-set credential holds no hash to verify against', async () => {
+  it('AS-3: a never-set credential holds no hash, and sign-in is refused like any other refusal', async () => {
     const gym = svc.gym();
     await svc.provisionOwner(gym);
+    gym.tenant.provisioningState = 'COMPLETE';
     const { rows } = await svc.owner.query('SELECT password_hash FROM credentials WHERE staff_id = $1', [gym.owner.staffId]);
     expect(rows[0].password_hash).toBeNull();
+
+    const unset = await svc.signIn(gym, 'any secret at all here');
+    const wrong = await svc.signIn(gym, 'any secret at all here', 'nobody@example.test');
+    expect(unset.status).toBe(401);
+    const strip = async (r: Response) => {
+      const b = (await r.json()) as Record<string, unknown>;
+      delete b.correlationId;
+      return b;
+    };
+    expect(await strip(unset)).toEqual(await strip(wrong));
   });
 
   it('AS-4, SC-025: a retry creates nothing twice, keeps a renamed role, and supersedes the first capability', async () => {

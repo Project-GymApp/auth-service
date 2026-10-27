@@ -147,7 +147,28 @@ export class RunningService {
       body: { tenantSlug: gym.tenant.slug, capability, email: gym.owner.email, secret },
     });
     if (redeemed.status !== 204) throw new Error(`redemption answered ${redeemed.status}`);
+    // Organization's step 5: the owner is recorded and the gym becomes usable.
+    gym.tenant.provisioningState = 'COMPLETE';
     return { ...gym, secret };
+  }
+
+  signIn(gym: Gym, password: string, email = gym.owner.email, tenantSlug = gym.tenant.slug): Promise<Response> {
+    return this.api('/api/v1/auth/sign-in', { method: 'POST', body: { tenantSlug, email, password } });
+  }
+
+  /** Signs in and returns the pair, failing loudly if refused. */
+  async session(gym: Gym, password: string): Promise<{ accessToken: string; refreshToken: string; expiresIn: number }> {
+    const res = await this.signIn(gym, password);
+    if (res.status !== 200) throw new Error(`sign-in answered ${res.status}`);
+    return (await res.json()) as { accessToken: string; refreshToken: string; expiresIn: number };
+  }
+
+  refresh(refreshToken: string): Promise<Response> {
+    return this.api('/api/v1/auth/refresh', { method: 'POST', body: { refreshToken } });
+  }
+
+  revoke(refreshToken: string): Promise<Response> {
+    return this.api('/api/v1/auth/revoke', { method: 'POST', body: { refreshToken } });
   }
 
   private call(app: INestApplication, path: string, init: { method?: string; body?: unknown; headers?: Record<string, string> }): Promise<Response> {

@@ -24,6 +24,9 @@ import { Provisioning } from './domain/provisioning';
 import { Redemption } from './domain/redemption';
 import { OwnerController } from './api/operator/owner.controller';
 import { SecretController } from './api/auth/secret.controller';
+import { SessionController } from './api/auth/session.controller';
+import { Sessions } from './domain/sessions';
+import { SignIn } from './domain/sign-in';
 
 /**
  * Composition root: builds every collaborator once, and the three Nest
@@ -47,12 +50,14 @@ export interface Wiring {
   readonly relay: Relay;
   readonly provisioning: Provisioning;
   readonly redemption: Redemption;
+  readonly sessions: Sessions;
+  readonly signIn: SignIn;
   start(): Promise<void>;
   stop(): Promise<void>;
 }
 
 /** Tenant-facing API and JWKS, port 8083. Grows with each user-story phase. */
-export const API_CONTROLLERS: Type[] = [SecretController];
+export const API_CONTROLLERS: Type[] = [SecretController, SessionController];
 
 /** Provisioning step 4, port 9083 - and nowhere else. */
 export const OPERATOR_CONTROLLERS: Type[] = [OwnerController];
@@ -75,6 +80,14 @@ export function wire(config: AppConfig): Wiring {
     min: config.SECRET_MIN_LENGTH,
     max: config.SECRET_MAX_LENGTH,
   });
+  const sessions = new Sessions(tokens, people, organization, catalog, metrics, {
+    accessSeconds: config.ACCESS_TOKEN_TTL_SECONDS,
+    refreshHours: config.REFRESH_TOKEN_TTL_HOURS,
+  });
+  const signIn = new SignIn(people, organization, sessions, metrics, {
+    threshold: config.LOCKOUT_THRESHOLD,
+    minutes: config.LOCKOUT_MINUTES,
+  });
 
   openDatabase(config.DATABASE_URL);
 
@@ -92,6 +105,8 @@ export function wire(config: AppConfig): Wiring {
     relay,
     provisioning,
     redemption,
+    sessions,
+    signIn,
     async start() {
       await broker.start(); // never throws
       relay.start(config.RELAY_INTERVAL_MS);
@@ -118,6 +133,8 @@ function provide(w: Wiring) {
     { provide: SigningKeys, useValue: w.keys },
     { provide: Provisioning, useValue: w.provisioning },
     { provide: Redemption, useValue: w.redemption },
+    { provide: Sessions, useValue: w.sessions },
+    { provide: SignIn, useValue: w.signIn },
   ];
 }
 
