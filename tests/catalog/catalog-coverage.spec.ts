@@ -1,0 +1,59 @@
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import type { Client } from 'pg';
+import { ownerUrl, rawClient } from '../support/db';
+
+/**
+ * SC-021, research R-013: every permission code Organization and People check
+ * is in this service's catalog. A code they enforce that the catalog lacks
+ * could never be granted, so the operation behind it would be unreachable for
+ * everyone - including the owner.
+ *
+ * The sources are read from ORGANIZATION_REPO and PEOPLE_REPO (CI checks both
+ * out; locally they default to the sibling folders). A missing repository
+ * FAILS this test. It is never skipped: a silent skip is how the check would
+ * stop happening.
+ */
+const REPOS = {
+  organization: process.env.ORGANIZATION_REPO ?? resolve(__dirname, '..', '..', '..', 'organization-service'),
+  people: process.env.PEOPLE_REPO ?? resolve(__dirname, '..', '..', '..', 'people-service'),
+};
+
+function find(dir: string, name: string): string[] {
+  return readdirSync(dir).flatMap((entry) => {
+    const full = join(dir, entry);
+    if (statSync(full).isDirectory()) return entry === 'test' || entry === 'target' ? [] : find(full, name);
+    return entry === name ? [full] : [];
+  });
+}
+
+/** The string constants of a Permissions.java - `"module.action"` literals. */
+function codesIn(repo: string): string[] {
+  const src = join(repo, 'src', 'main');
+  if (!existsSync(src)) throw new Error(`${repo} has no src/main - set ORGANIZATION_REPO / PEOPLE_REPO to the checkouts`);
+  const files = find(src, 'Permissions.java');
+  if (files.length !== 1) throw new Error(`expected one Permissions.java under ${src}, found ${files.length}`);
+  return [...readFileSync(files[0], 'utf8').matchAll(/"([a-z_]+\.[a-z_]+)"/g)].map((m) => m[1]);
+}
+
+describe('catalog coverage', () => {
+  let owner: Client;
+  let catalog: Set<string>;
+
+  beforeAll(async () => {
+    owner = await rawClient(ownerUrl());
+    catalog = new Set((await owner.query<{ code: string }>('SELECT code FROM permissions')).rows.map((r) => r.code));
+  });
+
+  afterAll(() => owner.end());
+
+  it.each(Object.entries(REPOS))('every code %s enforces is in the catalog', (_service, repo) => {
+    const codes = codesIn(repo);
+    expect(codes.length).toBeGreaterThan(0);
+    expect(codes.filter((c) => !catalog.has(c))).toEqual([]);
+  });
+
+  it('a missing repository fails rather than skips', () => {
+    expect(() => codesIn(resolve(__dirname, 'no-such-repository'))).toThrow(/no src\/main/);
+  });
+});
