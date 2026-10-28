@@ -1,0 +1,73 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
+import { API_CONTROLLERS, OPERATOR_CONTROLLERS } from '../../src/app';
+import { doc, documented, servedRoutes } from '../support/routes';
+
+/**
+ * FR-019, SC-011, US9 AS-6: no operation, through any interface, lets anyone
+ * set another person's secret - not the operator, not the owner-level role.
+ * Two paths set a secret, and each acts on exactly one person it does not
+ * choose from the request: the capability's own holder, or the session's own
+ * subject.
+ */
+const SRC = join(__dirname, '..', '..', 'src');
+const SECRET_FIELDS = ['secret', 'password', 'newSecret', 'currentSecret'];
+
+/** The only operations that accept a secret, and whose secret each sets. */
+const ALLOWED: Record<string, string> = {
+  'post /api/v1/auth/sign-in': 'none - it verifies, and rehashes the same secret',
+  'post /api/v1/auth/secret': "the capability holder's",
+  'post /api/v1/auth/secret/change': "the session subject's",
+};
+
+function files(dir: string): string[] {
+  return readdirSync(dir).flatMap((e) => {
+    const full = join(dir, e);
+    return statSync(full).isDirectory() ? files(full) : full.endsWith('.ts') ? [full] : [];
+  });
+}
+
+type Node = Record<string, unknown>;
+function bodyFields(method: string, path: string): string[] {
+  const op = ((doc.paths as Node)[path] as Node)[method] as Node;
+  const schema = ((((op.requestBody as Node | undefined)?.content as Node | undefined)?.['application/json'] as Node | undefined)?.schema ?? {}) as Node;
+  return Object.keys((schema.properties as Node | undefined) ?? {});
+}
+
+describe('architecture: nobody sets another person\'s secret', () => {
+  it('only the allowed operations accept a secret in their body - and none names a person to set it for', () => {
+    const accepting = [...documented()].filter((route) => {
+      const [method, path] = route.split(' ');
+      return bodyFields(method, path).some((f) => SECRET_FIELDS.includes(f));
+    });
+    expect(accepting.sort()).toEqual(Object.keys(ALLOWED).sort());
+    for (const route of accepting) {
+      const [method, path] = route.split(' ');
+      expect({ route, pathNamesSomeone: /\{(staffId|userId|tenantId)\}/.test(path) }).toEqual({ route, pathNamesSomeone: false });
+      expect({ route, bodyNamesSomeone: bodyFields(method, path).some((f) => ['staffId', 'userId', 'credentialId'].includes(f)) }).toEqual({
+        route,
+        bodyNamesSomeone: false,
+      });
+    }
+  });
+
+  it('every served route is in the document, so the check above sees all of them', () => {
+    const ops = documented();
+    expect(servedRoutes([...API_CONTROLLERS, ...OPERATOR_CONTROLLERS]).filter((r) => !ops.has(r))).toEqual([]);
+  });
+
+  it('a stored hash is written in exactly three places: redemption, change, and rehash at sign-in', () => {
+    const writers = files(SRC)
+      .filter((f) => /SET\s+password_hash|password_hash\s*=\s*\$/i.test(readFileSync(f, 'utf8')))
+      .map((f) => relative(SRC, f).split(sep).join('/'))
+      .sort();
+    expect(writers).toEqual(['domain/change.ts', 'domain/redemption.ts', 'domain/sign-in.ts']);
+  });
+
+  it('each writer picks the credential from the capability, the session, or the verified sign-in - never from the request', () => {
+    const read = (f: string) => readFileSync(join(SRC, 'domain', f), 'utf8');
+    expect(read('redemption.ts')).toMatch(/WHERE id = \$1`,\s*\[live\.credentialId/);
+    expect(read('change.ts')).toMatch(/WHERE staff_id = \$1 AND user_id = \$2',\s*\[session\.staffId, session\.userId\]/);
+    expect(read('sign-in.ts')).toMatch(/password_hash = \$2 WHERE id = \$1', \[t\.credentialId, rehash\]/);
+  });
+});

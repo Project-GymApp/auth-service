@@ -32,6 +32,11 @@ import { JwksController } from './api/internal/jwks.controller';
 import { RolesController } from './api/roles/roles.controller';
 import { AssignmentsController } from './api/staff/assignments.controller';
 import { CatalogController } from './api/permissions/catalog.controller';
+import { RecoveryController } from './api/auth/recovery.controller';
+import { ChangeController } from './api/auth/change.controller';
+import { Recovery } from './domain/recovery';
+import { OriginRateLimit } from './domain/origin-rate-limit';
+import { Change } from './domain/change';
 import { Roles } from './domain/roles';
 import { Assignments } from './domain/assignments';
 import { Sessions } from './domain/sessions';
@@ -65,6 +70,8 @@ export interface Wiring {
   readonly signIn: SignIn;
   readonly roles: Roles;
   readonly assignments: Assignments;
+  readonly recovery: Recovery;
+  readonly changes: Change;
   start(): Promise<void>;
   stop(): Promise<void>;
 }
@@ -73,6 +80,8 @@ export interface Wiring {
 export const API_CONTROLLERS: Type[] = [
   SecretController,
   SessionController,
+  RecoveryController,
+  ChangeController,
   JwksController,
   CatalogController,
   RolesController,
@@ -109,12 +118,18 @@ export function wire(config: AppConfig): Wiring {
     accessSeconds: config.ACCESS_TOKEN_TTL_SECONDS,
     refreshHours: config.REFRESH_TOKEN_TTL_HOURS,
   });
+  const lockout = { threshold: config.LOCKOUT_THRESHOLD, minutes: config.LOCKOUT_MINUTES };
+  const recovery = new Recovery(people, organization, deliveries, metrics, new OriginRateLimit(config.RECOVERY_PER_ORIGIN_PER_HOUR), {
+    lifetimeMs: config.RECOVERY_TTL_MINUTES * 60_000,
+    perCredentialPerHour: config.RECOVERY_PER_CREDENTIAL_PER_HOUR,
+  });
+  const changes = new Change(people, organization, deliveries, sessions, lockout, {
+    min: config.SECRET_MIN_LENGTH,
+    max: config.SECRET_MAX_LENGTH,
+  });
   const roles = new Roles(catalog);
   const assignments = new Assignments(people, roles, catalog);
-  const signIn = new SignIn(people, organization, sessions, metrics, {
-    threshold: config.LOCKOUT_THRESHOLD,
-    minutes: config.LOCKOUT_MINUTES,
-  });
+  const signIn = new SignIn(people, organization, sessions, metrics, lockout);
 
   openDatabase(config.DATABASE_URL);
 
@@ -137,6 +152,8 @@ export function wire(config: AppConfig): Wiring {
     signIn,
     roles,
     assignments,
+    recovery,
+    changes,
     async start() {
       await broker.start(); // never throws
       // Registered now, attached whenever the broker is (re)connected.
@@ -147,6 +164,7 @@ export function wire(config: AppConfig): Wiring {
       await catalog.refresh().catch((err) => log.warn('catalog not loaded at start', { failureClass: errorCode(err) }));
     },
     async stop() {
+      await recovery.drained();
       relay.stop();
       await broker.stop();
       await closeDatabase();
@@ -169,6 +187,8 @@ function provide(w: Wiring) {
     { provide: SignIn, useValue: w.signIn },
     { provide: Roles, useValue: w.roles },
     { provide: Assignments, useValue: w.assignments },
+    { provide: Recovery, useValue: w.recovery },
+    { provide: Change, useValue: w.changes },
   ];
 }
 

@@ -102,9 +102,12 @@ export class Relay {
       );
       for (const r of expired.rows) this.metrics.delivery(r.tenant_id, r.message_type, 'expired_unpublished');
 
+      // Fewest attempts first: delivery requests are independent, so a row that
+      // keeps failing - one sealed under a retired key never will succeed - must
+      // not hold back new ones until it expires.
       const { rows } = await tx.query<DeliveryRow>(
         `SELECT id, tenant_id, message_type, ciphertext, iv, auth_tag, not_after, occurred_at
-           FROM delivery_outbox ORDER BY occurred_at LIMIT $1 FOR UPDATE SKIP LOCKED`,
+           FROM delivery_outbox ORDER BY attempts, occurred_at LIMIT $1 FOR UPDATE SKIP LOCKED`,
         [BATCH],
       );
       for (const row of rows) {

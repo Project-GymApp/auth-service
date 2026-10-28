@@ -71,6 +71,22 @@ const CASES: Record<string, (ctx: Ctx) => Promise<void>> = {
     expect((await svc.api('/api/v1/auth/secret', { method: 'POST', body: body(a.tenant.slug) })).status).toBe(204);
   },
 
+  'post /api/v1/auth/recovery': async ({ svc, a, b }) => {
+    // A's address under B's short code: the same 202, and nothing issued in B.
+    expect((await svc.recover(a, a.owner.email, b.tenant.slug)).status).toBe(202);
+    expect((await svc.recover(a)).status).toBe(202);
+    expect((await svc.pendingDeliveries(a.tenant.tenantId)).some((d) => d.type === 'PASSWORD_RECOVERY')).toBe(true);
+  },
+
+  'post /api/v1/auth/secret/change': async ({ svc, a, b }) => {
+    // A session changes only its own subject's secret; B's owner's address is refused.
+    const body = (email: string, currentSecret: string, newSecret: string) => ({ currentSecret, newSecret, email });
+    expect((await svc.changeSecret(a.session.accessToken, body(b.owner.email, a.secret, 'cross tenant attempt'))).status).toBe(401);
+    // The control - and back again, so the other cases keep A's secret.
+    expect((await svc.changeSecret(a.session.accessToken, body(a.owner.email, a.secret, 'a temporary secret for A'))).status).toBe(200);
+    expect((await svc.changeSecret(a.session.accessToken, body(a.owner.email, 'a temporary secret for A', a.secret))).status).toBe(200);
+  },
+
   'put /operator/v1/tenants/{tenantId}/owner': async ({ svc, a, b }) => {
     // Gym A's employee, named as the owner of gym B.
     const res = await svc.operator(`/operator/v1/tenants/${b.tenant.tenantId}/owner`, {

@@ -218,6 +218,17 @@ export class RunningService {
     return { tenant: gym.tenant, owner: person, secret };
   }
 
+  /** Requests recovery and waits for the work behind the 202 to finish. */
+  async recover(gym: Gym, email = gym.owner.email, tenantSlug = gym.tenant.slug): Promise<Response> {
+    const res = await this.api('/api/v1/auth/recovery', { method: 'POST', body: { tenantSlug, email } });
+    await this.w.recovery.drained();
+    return res;
+  }
+
+  changeSecret(accessToken: string, body: { currentSecret: string; newSecret: string; email: string }): Promise<Response> {
+    return this.authed(accessToken, '/api/v1/auth/secret/change', { method: 'POST', body });
+  }
+
   refresh(refreshToken: string): Promise<Response> {
     return this.api('/api/v1/auth/refresh', { method: 'POST', body: { refreshToken } });
   }

@@ -1,0 +1,130 @@
+import { withTenant } from '../persistence/db';
+import type { PeopleClient } from '../clients/people.client';
+import type { OrganizationClient } from '../clients/organization.client';
+import { DependencyUnavailable } from '../clients/http';
+import type { DeliveryOutbox } from '../messaging/delivery-outbox';
+import type { Metrics } from '../observability/metrics';
+import { Logger, errorCode } from '../observability/logging';
+import { setContextTenant } from '../observability/correlation';
+import type { EmailAddress } from '../sensitive';
+import { issueCapability } from './capabilities';
+import type { OriginRateLimit } from './origin-rate-limit';
+
+/**
+ * Recovery (FR-013-FR-015, FR-021, research R-008).
+ *
+ * Runs AFTER the 202 has been sent, so the answer is identical in content,
+ * status and time whatever happens here - registered or not, rate-limited,
+ * or People, Organization or the broker down (SC-008). Nothing here can
+ * change the response, and every outcome ends silently with a metric and a
+ * log line naming only the tenant and the outcome class.
+ *
+ *   per-origin limit -> C7a -> C1 -> active staff with a credential
+ *   -> C18 -> one transaction: per-credential limit, then issue a RECOVERY
+ *      capability (superseding any earlier one) and write PASSWORD_RECOVERY
+ *
+ * If the process dies mid-way the request is lost and the person asks again,
+ * as they would for any email that did not arrive.
+ */
+export interface RecoveryRequest {
+  readonly tenantSlug: string;
+  readonly email: EmailAddress;
+  readonly origin: string;
+}
+
+export interface RecoveryPolicy {
+  readonly lifetimeMs: number;
+  readonly perCredentialPerHour: number;
+}
+
+export class Recovery {
+  private readonly log = new Logger('recovery');
+  private readonly inFlight = new Set<Promise<void>>();
+
+  constructor(
+    private readonly people: PeopleClient,
+    private readonly organization: OrganizationClient,
+    private readonly deliveries: DeliveryOutbox,
+    private readonly metrics: Metrics,
+    private readonly perOrigin: OriginRateLimit,
+    private readonly policy: RecoveryPolicy,
+  ) {}
+
+  /** Never throws. `after` holds the work back until it settles - the 202 being sent. */
+  run(req: RecoveryRequest, after: Promise<unknown> = Promise.resolve()): Promise<void> {
+    const p = after.then(() => this.attempt(req)).finally(() => this.inFlight.delete(p));
+    this.inFlight.add(p);
+    return p;
+  }
+
+  /** Resolves once every recovery started so far has finished. For tests and shutdown. */
+  async drained(): Promise<void> {
+    while (this.inFlight.size) await Promise.all([...this.inFlight]);
+  }
+
+  private async attempt(req: RecoveryRequest): Promise<void> {
+    let tenantId: string | undefined;
+    let outcome: string;
+    try {
+      outcome = await this.issue(req, (t) => (tenantId = t));
+    } catch (err) {
+      outcome = err instanceof DependencyUnavailable ? 'dependency_unavailable' : 'error';
+      if (outcome === 'error') this.log.error('recovery failed', { failureClass: errorCode(err) });
+    }
+    if (outcome === 'rate_limited_origin') this.metrics.limited(tenantId, 'per_origin');
+    if (outcome === 'rate_limited_credential') this.metrics.limited(tenantId, 'per_credential');
+    this.metrics.outcome(tenantId, 'recovery', outcome);
+    this.log.info('recovery', { outcome });
+  }
+
+  private async issue(req: RecoveryRequest, tenantResolved: (t: string) => void): Promise<string> {
+    if (!this.perOrigin.allow(req.origin)) return 'rate_limited_origin';
+
+    const tenant = await this.organization.bySlug(req.tenantSlug);
+    if (!tenant) return 'unknown_gym';
+    const t = tenant.tenantId;
+    tenantResolved(t);
+    setContextTenant(t);
+
+    const person = await this.people.resolveLogin(t, req.email);
+    if (!person.found) return 'unknown_person';
+    if (!person.staffId) return 'no_staff_profile';
+    if (person.staffStatus !== 'ACTIVE') return 'staff_inactive';
+    const staffId = person.staffId;
+
+    const credential = await withTenant(t, async (tx) => {
+      const { rows } = await tx.query<{ id: string }>('SELECT id FROM credentials WHERE user_id = $1 AND staff_id = $2', [
+        person.userId,
+        staffId,
+      ]);
+      return rows[0];
+    });
+    if (!credential) return 'no_credential';
+
+    const gym = await this.organization.identity(t);
+    if (!gym) throw new DependencyUnavailable('organization');
+
+    return withTenant(t, async (tx) => {
+      // The credential row is locked so two concurrent requests cannot both
+      // slip under the per-credential rate.
+      await tx.query('SELECT 1 FROM credentials WHERE id = $1 FOR UPDATE', [credential.id]);
+      const recent = await tx.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM secret_capabilities
+          WHERE credential_id = $1 AND occasion = 'RECOVERY' AND issued_at > now() - interval '1 hour'`,
+        [credential.id],
+      );
+      if (recent.rows[0].n >= this.policy.perCredentialPerHour) return 'rate_limited_credential';
+
+      const { capability, expiresAt } = await issueCapability(tx, t, credential.id, 'RECOVERY', this.policy.lifetimeMs);
+      await this.deliveries.write(tx, {
+        tenantId: t,
+        type: 'PASSWORD_RECOVERY',
+        to: req.email,
+        variables: { gymName: gym.name, gymSlug: gym.slug },
+        capability,
+        capabilityExpiresAt: expiresAt,
+      });
+      return 'issued';
+    });
+  }
+}

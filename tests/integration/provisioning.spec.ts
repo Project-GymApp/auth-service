@@ -71,8 +71,11 @@ describe('provisioning and activation', () => {
     expect(created[0]).toMatchObject({ actorType: 'SYSTEM', payload: { staffId: gym.owner.staffId } });
 
     // The relay hands it to Notification, with the capability's expiry as the message's.
-    await svc.w.relay.drain();
-    await waitFor(() => published.some((m) => JSON.parse(m.content.toString()).tenantId === gym.tenant.tenantId), 10_000, 'activation published');
+    // The relay runs on a timer in production; here each poll is one pass.
+    await waitFor(async () => {
+      await svc.w.relay.drain();
+      return published.some((m) => JSON.parse(m.content.toString()).tenantId === gym.tenant.tenantId);
+    }, 10_000, 'activation published');
     const msg = published.find((m) => JSON.parse(m.content.toString()).tenantId === gym.tenant.tenantId)!;
     expect(Number(msg.properties.expiration)).toBeGreaterThan(71.9 * 3_600_000);
     expect(await count('delivery_outbox WHERE tenant_id = $1', gym.tenant.tenantId)).toBe(0);

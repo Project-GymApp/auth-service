@@ -190,4 +190,21 @@ describe('relay', () => {
     const left = await owner.query('SELECT count(*)::int AS n FROM delivery_outbox');
     expect(left.rows[0].n).toBe(0);
   });
+
+  it('a row that can never be published does not hold back the ones behind it', async () => {
+    const tenant = randomUUID();
+    // A full batch of rows sealed under a key this relay does not hold, older than the good one.
+    const stale = new DeliveryOutbox(new OutboxCipher(randomBytes(32).toString('base64')), 24, new Metrics());
+    for (let i = 0; i < 101; i++) {
+      await withTenant(tenant, (tx) =>
+        stale.write(tx, { tenantId: tenant, type: 'PASSWORD_CHANGED', to: new EmailAddress('old@example.test'), variables: { gymName: 'x', changedAt: 'x' } }),
+      );
+    }
+    await relay.drain(); // every stale row fails once
+    const good = await withTenant(tenant, (tx) =>
+      deliveries.write(tx, { tenantId: tenant, type: 'PASSWORD_CHANGED', to: new EmailAddress('new@example.test'), variables: { gymName: 'x', changedAt: 'x' } }),
+    );
+    await relay.drain();
+    await waitFor(() => received.some((m) => body(m).eventId === good), 10_000, 'the good row');
+  });
 });

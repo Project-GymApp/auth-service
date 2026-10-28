@@ -60,5 +60,22 @@ describe('isolation: the same address at two gyms', () => {
     expect(rows[0]).toEqual({ failed_attempts: 0, locked_until: null });
   });
 
-  it.todo("AS-5: recovery naming one gym affects only that gym's credential - lands with recovery (US9)");
+  it("AS-5: recovery naming one gym affects only that gym's credential", async () => {
+    const southBefore = (await svc.owner.query('SELECT * FROM secret_capabilities WHERE tenant_id = $1 ORDER BY id', [south.tenant.tenantId])).rows;
+    await svc.recover(north);
+    const sent = (await svc.pendingDeliveries(north.tenant.tenantId)).filter((d) => d.type === 'PASSWORD_RECOVERY');
+    expect(sent).toHaveLength(1);
+    // Only north is named in it; south is never mentioned or altered.
+    expect(sent[0].variables).toEqual({ gymName: north.tenant.name, gymSlug: north.tenant.slug });
+    expect((await svc.pendingDeliveries(south.tenant.tenantId)).filter((d) => d.type === 'PASSWORD_RECOVERY')).toEqual([]);
+    expect((await svc.owner.query('SELECT * FROM secret_capabilities WHERE tenant_id = $1 ORDER BY id', [south.tenant.tenantId])).rows).toEqual(southBefore);
+    // And the link it carries sets north's secret alone.
+    const res = await svc.api('/api/v1/auth/secret', {
+      method: 'POST',
+      body: { tenantSlug: north.tenant.slug, capability: sent[0].capability, email, secret: 'north recovered secret' },
+    });
+    expect(res.status).toBe(204);
+    expect((await svc.signIn(north, 'north recovered secret')).status).toBe(200);
+    expect((await svc.signIn(south, south.secret)).status).toBe(200);
+  });
 });

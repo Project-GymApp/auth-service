@@ -203,6 +203,67 @@ export const SCENARIOS: Partial<Record<SecretsPath, (ctx: SecretsContext) => Pro
       h.record('response', await (await svc.revoke(refreshToken)).text());
     }),
 
+  'recovery: issued': ({ svc }) =>
+    prove(svc, 'recovery issued', async (h, touched) => {
+      const g = await svc.activatedOwner();
+      touched.push(g.tenant.tenantId);
+      h.watch(g.owner.email, g.secret);
+      // Failure paths first: People down, then Organization down.
+      for (const service of ['people', 'organization'] as const) {
+        svc.stubs.mode[service] = 'refuse';
+        h.record('response', await (await svc.recover(g)).text());
+        svc.stubs.mode[service] = 'answer';
+      }
+      h.record('response', await (await svc.recover(g)).text());
+      const capability = await svc.latestCapability(g.tenant.tenantId);
+      h.watch(capability);
+      return () => h.assertSeenIn('broker notification/message.send', capability);
+    }),
+
+  'recovery: unknown person': ({ svc }) =>
+    prove(svc, 'recovery unknown person', async (h, touched) => {
+      const g = await svc.activatedOwner();
+      touched.push(g.tenant.tenantId);
+      const stranger = `stranger-${randomUUID().slice(0, 8)}@example.test`;
+      const client = svc.stubs.addStaff(g.tenant.tenantId, { staffId: null, staffStatus: null });
+      h.watch(stranger, client.email, g.owner.email);
+      h.record('response', await (await svc.recover(g, stranger)).text());
+      h.record('response', await (await svc.recover(g, client.email)).text());
+      h.record('response', await (await svc.recover(g, g.owner.email, 'no-such-gym')).text());
+    }),
+
+  'self-service change': ({ svc }) =>
+    prove(svc, 'self-service change', async (h, touched) => {
+      const g = await svc.activatedOwner();
+      touched.push(g.tenant.tenantId);
+      const { accessToken, refreshToken } = await svc.session(g, g.secret);
+      const next = `changed secret ${randomUUID()}`;
+      h.watch(g.owner.email, g.secret, next, refreshToken);
+      // Failure paths: bounds, People down.
+      h.record('response', await (await svc.changeSecret(accessToken, { currentSecret: g.secret, newSecret: 'short', email: g.owner.email })).text());
+      svc.stubs.mode.people = 'refuse';
+      h.record('response', await (await svc.changeSecret(accessToken, { currentSecret: g.secret, newSecret: next, email: g.owner.email })).text());
+      svc.stubs.mode.people = 'answer';
+      const body = await (await svc.changeSecret(accessToken, { currentSecret: g.secret, newSecret: next, email: g.owner.email })).text();
+      const fresh = JSON.parse(body).refreshToken as string;
+      h.watch(fresh);
+      h.record(HOLDER, body);
+      return () => h.assertSeenIn('broker notification/message.send', g.owner.email);
+    }),
+
+  'self-service change: wrong current secret': ({ svc }) =>
+    prove(svc, 'self-service change refused', async (h, touched) => {
+      const g = await svc.activatedOwner();
+      touched.push(g.tenant.tenantId);
+      const { accessToken } = await svc.session(g, g.secret);
+      const guess = `a wrong guess ${randomUUID()}`;
+      const next = `never set secret ${randomUUID()}`;
+      const colleague = svc.stubs.addStaff(g.tenant.tenantId);
+      h.watch(g.owner.email, g.secret, guess, next, colleague.email);
+      h.record('response', await (await svc.changeSecret(accessToken, { currentSecret: guess, newSecret: next, email: g.owner.email })).text());
+      h.record('response', await (await svc.changeSecret(accessToken, { currentSecret: g.secret, newSecret: next, email: colleague.email })).text());
+    }),
+
   'staff deactivated': ({ svc }) =>
     prove(svc, 'staff deactivated', async (h, touched) => {
       const g = await svc.activatedOwner();
