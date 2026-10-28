@@ -10,8 +10,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # The catalog test (SC-021) reads both services' Permissions.java. A
-      # missing path fails it - it is never skipped (research R-013).
+      # The catalog test (SC-021) reads both services' Permissions.java, and the
+      # delivery-request test runs Notification's validator. A missing path
+      # fails them - they are never skipped (research R-013).
       - uses: actions/checkout@v4
         with:
           repository: Project-GymApp/organization-service
@@ -22,6 +23,12 @@ jobs:
           repository: Project-GymApp/people-service
           ref: develop
           path: deps/people-service
+      # The delivery-request joint test runs Notification's own validator.
+      - uses: actions/checkout@v4
+        with:
+          repository: Project-GymApp/notification-service
+          ref: develop
+          path: deps/notification-service
       - uses: pnpm/action-setup@v4
         with:
           version: 10
@@ -38,3 +45,4 @@ jobs:
         env:
           ORGANIZATION_REPO: ${{ github.workspace }}/deps/organization-service
           PEOPLE_REPO: ${{ github.workspace }}/deps/people-service
+          NOTIFICATION_REPO: ${{ github.workspace }}/deps/notification-service

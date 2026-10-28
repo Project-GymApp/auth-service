@@ -1,0 +1,102 @@
+# Virtue Auth Service
+
+The only place credential material exists. It issues every session the platform trusts. It also
+owns the authorization model (roles, their composition from the platform catalog, assignments and
+direct grants) and runs step 4 of tenant provisioning.
+
+It holds **no personal data**: no name, no login identifier, no address. Addresses and display names
+pass through it for one message and are gone.
+
+Specification: `specs/004-auth-service` in the Virtue SaaS repository: `spec.md`, `plan.md`,
+`research.md` (R-001 to R-017), `data-model.md`, `contracts/README.md`, `quickstart.md`.
+
+## Architecture
+
+NestJS 11 on Node 24 · PostgreSQL through `pg` (no ORM) · RabbitMQ through `amqplib` · `jose` for
+RS256 · `zod` at every trust boundary · `node:crypto` for scrypt, token hashing and the outbox cipher.
+
+| Port | Surface |
+|---|---|
+| `8083` | `/api/v1/**`: sign-in family, roles, assignments, catalog, authorization view · `/internal/v1/.well-known/jwks.json` (C13) |
+| `9083` | `/operator/v1/**`: provisioning step 4. Mounted on this port only, behind a static credential, refused to any staff session |
+| `8183` | `/health/live`, `/health/ready` (own database only), `/metrics` |
+
+```text
+src/
+  api/            controllers - one per surface, bodies parsed with zod into redacting types
+  domain/         every rule: credentials, capabilities, lockout, sessions, sign-in, recovery,
+                  change, roles, assignments, effective permissions, the authorization view
+  persistence/    db.ts - withTenant() and asSystem(), the only route to a client; migrate.ts
+  crypto/         scrypt, opaque tokens, RS256 signing keys and sessions, the outbox cipher
+  messaging/      notice outbox, encrypted delivery outbox, relay, consumers, broker topology
+  clients/        People C1, C4 · Organization C7, C7a, C18 - 2 s, no retries
+  security/       session guard, @RequiresPermission, operator guard
+  observability/  structured logs, metrics with a tenant label, correlation, health
+  sensitive.ts    Secret, Capability, RefreshToken, EmailAddress - redact on every serialisation
+migrations/       NNN_*.sql - table and its row-level-security policy always in one file
+openapi/auth.yaml the published contract; tests/contract/openapi-conformance.spec.ts holds code to it
+```
+
+## What this service must never have
+
+A change that introduces any of these is wrong, however convenient:
+
+1. **A database client obtained outside `withTenant()` or `asSystem()`.** The pool is not exported.
+   ESLint and `tests/architecture/db-access.spec.ts` enforce it.
+2. **`BYPASSRLS`, a security-definer lookup, or `DELETE` on any table but `credentials` and
+   `delivery_outbox`.** `tests/isolation/database-role.spec.ts` asserts it.
+3. **A stored email address, a stored display name, a plaintext capability or token, or a logged
+   secret.** `tests/secrets/` searches every log line, metric, row, broker message and outbound body.
+4. **An operation that sets another person's secret, deletes a role, reads a stored hash, or writes
+   the catalog.** `tests/architecture/no-set-other-secret.spec.ts` checks the first;
+   `tests/integration/roles.spec.ts` shows the catalog is read-only down to the database grant.
+5. **An ORM, a cache, Redis, a job library or a processed-events table.** ESLint refuses the imports.
+
+## Local development
+
+```bash
+pnpm install
+docker compose up -d          # PostgreSQL on 5435, RabbitMQ on 5672
+cp .env.example .env          # then fill AUTH_OUTBOX_KEY and AUTH_OPERATOR_CREDENTIAL
+pnpm dev:keys                 # keys/dev-1.pem, 3072-bit RSA
+pnpm migrate
+pnpm dev:stubs                # People and Organization stubs on 18082 / 18081
+pnpm start:dev
+```
+
+Tests start PostgreSQL and RabbitMQ with Testcontainers. On Windows with Docker Desktop that
+negotiation fails (002's isolation-pattern note), so start the two containers yourself and point
+the tests at them:
+
+```bash
+TEST_DB_URL=postgres://auth_owner:owner_password@localhost:55434/auth TEST_AMQP_URL=amqp://virtue:virtue@localhost:55673 pnpm test
+```
+
+The catalog-coverage and delivery-request tests read the Organization, People and Notification
+repositories from `ORGANIZATION_REPO`, `PEOPLE_REPO` and `NOTIFICATION_REPO`. These default to the
+sibling folders. A missing repository fails those tests; it never skips them.
+
+## Configuration
+
+Every variable is in `.env.example`. The service refuses to start on a missing or malformed value,
+and the error names the variable, never its value. It also refuses a signing key that is absent,
+not RSA, or under 3072 bits.
+
+## Stated bounds
+
+These are the numbers the specification left to planning. All are configuration.
+
+| Bound | Default | Requirement |
+|---|---|---|
+| Lockout | 5 consecutive failures lock a credential for 15 minutes. Recovery still works and clears it | FR-008 |
+| Activation link | 72 hours | FR-010 |
+| Recovery link | 30 minutes | FR-010 |
+| Recovery rate | 3 per credential per hour (durable); 20 per origin per hour, **per instance** | FR-015 |
+| Accepted secret | 12–128 characters, no composition rules | FR-020 |
+| Access token | 10 minutes. It is also the longest a removed permission, a suspended gym or a deactivated employee keeps working | FR-032, FR-038 |
+| Refresh token | 12 hours from sign-in. Renewal does not extend it | FR-033 |
+| Consumed calls | 2 s, no retries | R-016 |
+
+Operations, including the three-deploy key rotation: [`docs/operations.md`](docs/operations.md).
+Where this differs from 002's isolation pattern: [`docs/isolation-pattern-notes.md`](docs/isolation-pattern-notes.md).
+What the deployment must provide: [`SECURITY.md`](SECURITY.md).

@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { existsSync } from 'node:fs';
 import { loadConfig } from './config/config.schema';
 import { serve, wire } from './app';
 import { Logger } from './observability/logging';
@@ -15,6 +16,8 @@ import { Logger } from './observability/logging';
  */
 async function bootstrap(): Promise<void> {
   const log = new Logger('bootstrap');
+  // A local .env, for development; variables already set always win.
+  if (existsSync('.env')) process.loadEnvFile('.env');
   const config = loadConfig();
   const app = wire(config);
   await app.start();

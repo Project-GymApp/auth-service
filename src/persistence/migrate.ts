@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Client } from 'pg';
 
@@ -50,6 +50,8 @@ export async function migrate(ownerUrl: string, appPassword: string): Promise<st
 }
 
 if (require.main === module) {
+  // A local .env, for development; variables already set always win.
+  if (existsSync('.env')) process.loadEnvFile('.env');
   const owner = process.env.MIGRATION_DATABASE_URL;
   const app = process.env.DATABASE_URL;
   if (!owner || !app) {

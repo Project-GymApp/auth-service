@@ -1,0 +1,51 @@
+# Security notes
+
+This file records what this service cannot provide for itself, and the weaknesses it accepts on
+purpose. Each item exists so an obligation does not lapse between the specification and the runbook.
+
+## Key custody belongs to open decision 12
+
+Two keys sit outside the database, and their custody is the deployment's job (constitution, open
+decision 12):
+
+- **The signing keys** (`AUTH_SIGNING_KEYS_DIR`). A leaked private key mints sessions for **every
+  gym**. Rotation is three configuration deploys (`docs/operations.md`). After a leak, do the third
+  deploy at once rather than waiting out the 10 minutes. Mount the directory read-only, readable by
+  this service alone.
+- **The outbox key** (`AUTH_OUTBOX_KEY`). It decrypts the delivery requests waiting in
+  `delivery_outbox`, and so the addresses and capabilities they carry. A deleted row survives in WAL
+  and backups, where it is inert without this key. **Changing the key strands every pending
+  request:** the relay cannot open them, and they expire unsent. Change it only once the table is
+  empty.
+
+## A lockout can be triggered by anyone who knows an address
+
+Five wrong passwords against a gym's short code and an employee's address lock that credential for
+15 minutes. That lets anyone deny a known employee sign-in for that long. The specification accepts
+this (FR-008, research R-006). Recovery is unaffected and clears the lock. Both numbers are
+configuration.
+
+## The per-origin recovery limit is per instance
+
+20 requests per origin per hour is counted in memory. It is per instance and lost on restart. It
+also trusts whatever address the socket reports, which behind a proxy is the proxy. It is revisited
+with the gateway (open decision 11). The limit that protects a person is the durable one: 3 per
+credential per hour, counted from `secret_capabilities`.
+
+## A capability is readable in the broker while queued
+
+A delivery request for `ACTIVATION` or `PASSWORD_RECOVERY` carries a capability in clear text once
+it reaches RabbitMQ. That is Notification's input, and its `SECURITY.md` records the trade. This
+service sets the broker expiry no later than the capability's own (FR-009c). The deployment must
+treat broker access, encryption at rest and the management interface as a security boundary.
+
+## Accepted, not built
+
+- **Refresh-token reuse detection.** Revoking a whole chain when a rotated token reappears would also
+  sign out the legitimate loser of a concurrent renewal from two tabs (R-007).
+- **A breached-password blocklist.** No source list has been chosen (R-004).
+- **Revoking an access token before it expires** (FR-038). The 10-minute lifetime is the bound.
+  Suspension and deactivation stop renewal at once.
+- **Recalling a queued email.** A recovery requested shortly before an employee is deactivated may
+  still be delivered. Its link no longer works, because the capability was destroyed with the
+  credential.
