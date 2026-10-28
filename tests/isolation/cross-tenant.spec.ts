@@ -155,6 +155,13 @@ const CASES: Record<string, (ctx: Ctx) => Promise<void>> = {
     expect((await svc.authed(a.session.accessToken, `/api/v1/roles/${a.roleId}/reactivate`, { method: 'POST' })).status).toBe(200);
   },
 
+  'get /api/v1/staff/{staffId}/authorization': async ({ svc, a, b }) => {
+    // B's employee holds a role and a grant in B; from A they do not exist.
+    expect((await svc.authed(a.session.accessToken, `/api/v1/staff/${b.employeeId}/authorization`)).status).toBe(404);
+    const own = await svc.authed(a.session.accessToken, `/api/v1/staff/${a.employeeId}/authorization`);
+    expect(own.status).toBe(200);
+  },
+
   'put /api/v1/staff/{staffId}/roles/{roleId}': async ({ svc, a, b }) => {
     const put = (staffId: string, roleId: string) =>
       svc.authed(a.session.accessToken, `/api/v1/staff/${staffId}/roles/${roleId}`, { method: 'PUT' }).then((r) => r.status);

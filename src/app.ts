@@ -31,6 +31,7 @@ import { SessionController } from './api/auth/session.controller';
 import { JwksController } from './api/internal/jwks.controller';
 import { RolesController } from './api/roles/roles.controller';
 import { AssignmentsController } from './api/staff/assignments.controller';
+import { AuthorizationController } from './api/staff/authorization.controller';
 import { CatalogController } from './api/permissions/catalog.controller';
 import { RecoveryController } from './api/auth/recovery.controller';
 import { ChangeController } from './api/auth/change.controller';
@@ -86,6 +87,7 @@ export const API_CONTROLLERS: Type[] = [
   CatalogController,
   RolesController,
   AssignmentsController,
+  AuthorizationController,
 ];
 
 /** Provisioning step 4, port 9083 - and nowhere else. */

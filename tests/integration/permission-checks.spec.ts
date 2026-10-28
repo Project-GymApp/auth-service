@@ -35,6 +35,11 @@ const OPS: Op[] = [
   { name: 'deactivate a role', code: 'roles.write', request: ({ roleId }) => ({ method: 'POST', path: `/api/v1/roles/${roleId}/deactivate` }) },
   { name: 'reactivate a role', code: 'roles.write', request: ({ roleId }) => ({ method: 'POST', path: `/api/v1/roles/${roleId}/reactivate` }) },
   {
+    name: "read an employee's authorization",
+    code: 'staff_authorization.read',
+    request: ({ staffId }) => ({ method: 'GET', path: `/api/v1/staff/${staffId}/authorization` }),
+  },
+  {
     name: 'assign a role',
     code: 'staff_authorization.write',
     request: ({ roleId, staffId }) => ({ method: 'PUT', path: `/api/v1/staff/${staffId}/roles/${roleId}` }),
@@ -69,6 +74,8 @@ describe('permission checks', () => {
     const owner = (await svc.session(gym, gym.secret)).accessToken;
     const created = await svc.authed(owner, '/api/v1/roles', { method: 'POST', body: { name: 'Checked', permissions: [] } });
     ids = { roleId: ((await created.json()) as { roleId: string }).roleId, staffId: svc.stubs.addStaff(gym.tenant.tenantId).staffId! };
+    // Known to this gym, so the authorization view has someone to show.
+    await svc.authed(owner, `/api/v1/staff/${ids.staffId}/roles/${ids.roleId}`, { method: 'PUT' });
   });
 
   afterAll(() => svc.close());
@@ -77,7 +84,7 @@ describe('permission checks', () => {
     const { servedRoutes } = await import('../support/routes');
     const { API_CONTROLLERS } = await import('../../src/app');
     const admin = servedRoutes(API_CONTROLLERS).filter(
-      (r) => r.includes('/api/v1/') && !r.includes('/api/v1/auth/') && !r.endsWith('/authorization'),
+      (r) => r.includes('/api/v1/') && !r.includes('/api/v1/auth/'),
     );
     expect(admin).toHaveLength(OPS.length);
   });
