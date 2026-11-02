@@ -1,9 +1,10 @@
-import { asSystem } from '../persistence/db';
-import type { OutboxCipher } from '../crypto/outbox-cipher';
-import type { Metrics } from '../observability/metrics';
+import { Injectable } from '@nestjs/common';
+import { asSystem } from '../database/db';
+import { OutboxCipher } from '../crypto/outbox-cipher';
+import { Metrics } from '../observability/metrics';
 import { Logger, errorCode } from '../observability/logging';
 import { outboundTraceparent } from '../observability/correlation';
-import type { Broker } from './broker';
+import { Broker } from './broker';
 import type { DeliveryPayload, MessageType } from './delivery-outbox';
 import { AUTH_EXCHANGE, NOTIFICATION_EXCHANGE, SEND_ROUTING_KEY } from './topology';
 
@@ -41,6 +42,7 @@ interface DeliveryRow {
   occurred_at: Date;
 }
 
+@Injectable()
 export class Relay {
   private timer?: NodeJS.Timeout;
   private running = false;

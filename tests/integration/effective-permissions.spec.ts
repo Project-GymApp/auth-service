@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
-import { closeDatabase, openDatabase, withTenant } from '../../src/persistence/db';
-import { Catalog } from '../../src/domain/catalog';
-import { effectivePermissions } from '../../src/domain/effective-permissions';
+import { closeDatabase, openDatabase, withTenant } from '../../src/database/db';
+import { CatalogService } from '../../src/permissions/catalog.service';
+import { effectivePermissions } from '../../src/permissions/effective-permissions';
 import { appUrl, inTenant, ownerUrl, rawClient } from '../support/db';
 
 /**
@@ -11,7 +11,7 @@ import { appUrl, inTenant, ownerUrl, rawClient } from '../support/db';
  */
 describe('effective permissions', () => {
   let owner: Client;
-  const catalog = new Catalog();
+  const catalog = new CatalogService();
   let tenant: string;
 
   beforeAll(async () => {

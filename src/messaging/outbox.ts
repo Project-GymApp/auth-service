@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Tx } from '../persistence/db';
+import type { Tx } from '../database/db';
 import { outboundTraceparent } from '../observability/correlation';
 
 /**

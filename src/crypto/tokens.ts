@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { Capability, RefreshToken, type Sensitive } from '../sensitive';
+import { Capability, RefreshToken, type Sensitive } from '../common/sensitive';
 
 /**
  * Opaque tokens (research R-003, R-004). High-entropy random values, so a

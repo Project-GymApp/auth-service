@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import amqplib, { type Channel, type ChannelModel, type ConsumeMessage } from 'amqplib';
-import { withTenant } from '../../src/persistence/db';
-import { issueCapability } from '../../src/domain/capabilities';
+import { withTenant } from '../../src/database/db';
+import { issueCapability } from '../../src/auth/capabilities';
 import { RunningService } from '../support/service';
 import { waitFor } from '../support/wait';
 

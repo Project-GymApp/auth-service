@@ -1,6 +1,6 @@
 import amqplib, { type Channel, type ChannelModel } from 'amqplib';
 import type { Client } from 'pg';
-import { Sensitive } from '../../src/sensitive';
+import { Sensitive } from '../../src/common/sensitive';
 
 /**
  * The machinery behind FR-004 and SC-003-SC-006.

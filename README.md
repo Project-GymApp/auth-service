@@ -13,7 +13,9 @@ Specification: `specs/004-auth-service` in the Virtue SaaS repository: `spec.md`
 ## Architecture
 
 NestJS 11 on Node 24 · PostgreSQL through `pg` (no ORM) · RabbitMQ through `amqplib` · `jose` for
-RS256 · `zod` at every trust boundary · `node:crypto` for scrypt, token hashing and the outbox cipher.
+RS256 · `@nestjs/config` and `class-validator` for configuration and request bodies, `zod` for
+consumed responses, token claims and broker messages · `@nestjs/terminus` for health ·
+`node:crypto` for scrypt, token hashing and the outbox cipher.
 
 | Port | Surface |
 |---|---|
@@ -21,20 +23,36 @@ RS256 · `zod` at every trust boundary · `node:crypto` for scrypt, token hashin
 | `9083` | `/operator/v1/**`: provisioning step 4. Mounted on this port only, behind a static credential, refused to any staff session |
 | `8183` | `/health/live`, `/health/ready` (own database only), `/metrics` |
 
+Each port is its own Nest application over one shared core (`core.module.ts`, a standalone
+application context): configuration, the pool, keys, clients, broker, relay and metrics exist once.
+`app.ts` decides which feature modules each listener imports, so the operator module is never
+mounted on 8083.
+
 ```text
 src/
-  api/            controllers - one per surface, bodies parsed with zod into redacting types
-  domain/         every rule: credentials, capabilities, lockout, sessions, sign-in, recovery,
-                  change, roles, assignments, effective permissions, the authorization view
-  persistence/    db.ts - withTenant() and asSystem(), the only route to a client; migrate.ts
-  crypto/         scrypt, opaque tokens, RS256 signing keys and sessions, the outbox cipher
-  messaging/      notice outbox, encrypted delivery outbox, relay, consumers, broker topology
-  clients/        People C1, C4 · Organization C7, C7a, C18 - 2 s, no retries
-  security/       session guard, @RequiresPermission, operator guard
-  observability/  structured logs, metrics with a tenant label, correlation, health
-  sensitive.ts    Secret, Capability, RefreshToken, EmailAddress - redact on every serialisation
-migrations/       NNN_*.sql - table and its row-level-security policy always in one file
-openapi/auth.yaml the published contract; tests/contract/openapi-conformance.spec.ts holds code to it
+  main.ts           core, then the three listeners; listeners close before the core
+  app.ts            createCore(), serve(): which modules each port imports (R-014)
+  core.module.ts    CoreModule (config, database, crypto, clients, messaging, observability)
+                    and SharedModule, which hands its instances to each listener
+  auth/             sign-in, renewal, sign-out, activation, recovery, self-service change;
+                    credentials, capabilities, lockout
+  roles/            roles and their composition, the protected role
+  staff/            assignments, direct grants, the authorization view (C12)
+  permissions/      the catalog (cached), effective permissions
+  jwks/             C13
+  operator/         provisioning step 4 - imported by the 9083 listener only
+  health/           Terminus liveness and readiness (own database only), /metrics - 8183
+  common/           error filter, ValidationPipe, guards and @RequiresPermission,
+                    sensitive.ts (Secret, Capability, RefreshToken, EmailAddress - redact on
+                    every serialisation)
+  config/           AppConfig - every variable validated at start, named but never echoed
+  database/         db.ts - withTenant() and asSystem(), the only route to a client; migrate.ts
+  crypto/           scrypt, opaque tokens, RS256 signing keys and sessions, the outbox cipher
+  messaging/        notice outbox, encrypted delivery outbox, relay, consumers, broker topology
+  clients/          People C1, C4 · Organization C7, C7a, C18 - 2 s, no retries
+  observability/    structured logs, metrics with a tenant label, correlation
+migrations/         NNN_*.sql - table and its row-level-security policy always in one file
+openapi/auth.yaml   the published contract; tests/contract/openapi-conformance.spec.ts holds code to it
 ```
 
 ## What this service must never have

@@ -6,13 +6,11 @@ import { join, relative, sep } from 'node:path';
  * client obtained outside withTenant() runs with no tenant set, reads nothing,
  * and looks like missing data (research R-002, tasks.md *must never have*).
  *
- * Outside src/persistence/: no `pg`, and from db.ts only withTenant and
- * asSystem - plus openDatabase/closeDatabase in the composition root alone.
+ * Outside src/database/: no `pg`, and from db.ts only withTenant and
+ * asSystem. The pool's lifetime belongs to DatabaseModule, inside it.
  */
 const SRC = join(__dirname, '..', '..', 'src');
 const ALLOWED = new Set(['withTenant', 'asSystem', 'Tx']);
-const COMPOSITION_ROOT = new Set(['app.ts']);
-const LIFECYCLE = new Set(['openDatabase', 'closeDatabase']);
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((e) => {
@@ -24,7 +22,7 @@ function files(dir: string): string[] {
 const IMPORT = /import\s+(type\s+)?(?:\{([^}]*)\}|([\w*\s,]+?))\s+from\s+['"]([^'"]+)['"]/g;
 
 describe('architecture: database access', () => {
-  const outside = files(SRC).filter((f) => !relative(SRC, f).startsWith(`persistence${sep}`));
+  const outside = files(SRC).filter((f) => !relative(SRC, f).startsWith(`database${sep}`));
 
   it('found the source tree', () => {
     expect(outside.length).toBeGreaterThan(5);
@@ -36,7 +34,7 @@ describe('architecture: database access', () => {
     for (const m of text.matchAll(IMPORT)) {
       const [, , named, other, from] = m;
       expect({ file, from }).not.toEqual({ file, from: 'pg' });
-      if (!/persistence\/db$/.test(from)) continue;
+      if (!/database\/db$/.test(from)) continue;
 
       expect({ file, defaultOrNamespace: other?.trim() }).toEqual({ file, defaultOrNamespace: undefined });
       const names = (named ?? '')
@@ -44,8 +42,7 @@ describe('architecture: database access', () => {
         .map((n) => n.replace(/^\s*type\s+/, '').split(/\s+as\s+/)[0].trim())
         .filter(Boolean);
       for (const name of names) {
-        const ok = ALLOWED.has(name) || (COMPOSITION_ROOT.has(file) && LIFECYCLE.has(name));
-        expect({ file, name, ok }).toEqual({ file, name, ok: true });
+        expect({ file, name, ok: ALLOWED.has(name) }).toEqual({ file, name, ok: true });
       }
     }
   });

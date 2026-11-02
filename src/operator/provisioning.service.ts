@@ -1,0 +1,107 @@
+import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { AppConfig } from '../config/app-config';
+import { withTenant } from '../database/db';
+import { PeopleClient } from '../clients/people.client';
+import { OrganizationClient } from '../clients/organization.client';
+import { DeliveryOutbox } from '../messaging/delivery-outbox';
+import { writeNotice } from '../messaging/outbox';
+import { ApiError } from '../common/error.filter';
+import type { EmailAddress } from '../common/sensitive';
+import { confirmStaff, ensureCredential } from '../auth/credentials';
+import { issueCapability } from '../auth/capabilities';
+
+/**
+ * Provisioning step 4 (FR-053, FR-058-FR-061, 001 FR-215).
+ *
+ * People (C4) and Organization (C18) are asked first, outside any
+ * transaction. Then one transaction: credential, protected role, assignment -
+ * each created or kept - a fresh activation capability that supersedes any
+ * earlier one, and the ACTIVATION delivery request. A retry with the same
+ * inputs reaches the same state with no duplicates and no error (FR-059).
+ *
+ * The credential has no secret; none is accepted or returned (FR-011). The
+ * address and display name go only into the encrypted delivery request.
+ */
+export const PROTECTED_ROLE_NAME = 'Dueño';
+
+export interface OwnerRequest {
+  readonly tenantId: string;
+  readonly staffId: string;
+  readonly email: EmailAddress;
+  readonly displayName: string;
+}
+
+export interface Provisioned {
+  readonly credentialId: string;
+  readonly roleId: string;
+  readonly activationExpiresAt: Date;
+}
+
+@Injectable()
+export class ProvisioningService {
+  private readonly activationTtlMs: number;
+
+  constructor(
+    private readonly people: PeopleClient,
+    private readonly organization: OrganizationClient,
+    private readonly deliveries: DeliveryOutbox,
+    config: ConfigService<AppConfig, true>,
+  ) {
+    this.activationTtlMs = config.get('ACTIVATION_TTL_HOURS', { infer: true }) * 3_600_000;
+  }
+
+  async provisionOwner(req: OwnerRequest): Promise<Provisioned> {
+    const staff = await confirmStaff(this.people, req.tenantId, req.staffId);
+    const gym = await this.organization.identity(req.tenantId);
+    if (!gym) throw ApiError.notFound();
+
+    return withTenant(req.tenantId, async (tx) => {
+      const credential = await ensureCredential(tx, staff);
+
+      // The arbiter is the one-per-tenant index, so a retry keeps the existing
+      // role even if the gym has since renamed it (FR-055).
+      await tx.query(
+        `INSERT INTO roles (tenant_id, name, protected) VALUES ($1, $2, true)
+         ON CONFLICT (tenant_id) WHERE protected DO NOTHING`,
+        [req.tenantId, PROTECTED_ROLE_NAME],
+      );
+      const role = await tx.query<{ id: string }>('SELECT id FROM roles WHERE protected');
+      const roleId = role.rows[0].id;
+
+      await tx.query(
+        `INSERT INTO staff_roles (tenant_id, staff_id, role_id) VALUES ($1, $2, $3)
+         ON CONFLICT (tenant_id, staff_id, role_id) WHERE removed_at IS NULL DO NOTHING`,
+        [req.tenantId, staff.staffId, roleId],
+      );
+
+      const { capability, expiresAt } = await issueCapability(
+        tx,
+        req.tenantId,
+        credential.id,
+        'ACTIVATION',
+        this.activationTtlMs,
+      );
+
+      await this.deliveries.write(tx, {
+        tenantId: req.tenantId,
+        type: 'ACTIVATION',
+        to: req.email,
+        variables: { gymName: gym.name, gymSlug: gym.slug, staffDisplayName: req.displayName },
+        capability,
+        capabilityExpiresAt: expiresAt,
+      });
+
+      if (credential.created) {
+        await writeNotice(tx, {
+          tenantId: req.tenantId,
+          eventType: 'auth.credential.created',
+          actorStaffId: null,
+          payload: { staffId: staff.staffId },
+        });
+      }
+
+      return { credentialId: credential.id, roleId, activationExpiresAt: expiresAt };
+    });
+  }
+}

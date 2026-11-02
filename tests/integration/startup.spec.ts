@@ -1,7 +1,7 @@
-import { loadConfig } from '../../src/config/config.schema';
-import { type Listeners, type Wiring, serve, wire } from '../../src/app';
+import { createCore } from '../../src/app';
+import { loadConfig } from '../../src/config/app-config';
 import { appUrl } from '../support/db';
-import { testEnv, urlOf } from '../support/service';
+import { boot, testEnv, urlOf } from '../support/service';
 
 /**
  * The Phase 2 checkpoint: the service starts with nothing else running,
@@ -11,17 +11,7 @@ import { testEnv, urlOf } from '../support/service';
 const env = testEnv;
 const url = urlOf;
 
-async function boot(e: NodeJS.ProcessEnv): Promise<{ w: Wiring; l: Listeners }> {
-  const w = wire(loadConfig(e));
-  await w.start();
-  const l = await serve(w, { application: 0, operator: 0, management: 0 });
-  return { w, l };
-}
-
-async function shut({ w, l }: { w: Wiring; l: Listeners }): Promise<void> {
-  for (const s of Object.values(l)) await s.close();
-  await w.stop();
-}
+const shut = (running: { close(): Promise<void> }) => running.close();
 
 describe('startup', () => {
   it('refuses bad configuration, naming variables and never values', () => {
@@ -40,8 +30,8 @@ describe('startup', () => {
     expect(message).not.toContain('bm90LTMyLWJ5dGVz');
   });
 
-  it('refuses to start without its signing key', () => {
-    expect(() => wire(loadConfig(env({ AUTH_SIGNING_KID: 'absent' })))).toThrow(/absent\.pem not found/);
+  it('refuses to start without its signing key', async () => {
+    await expect(createCore(env({ AUTH_SIGNING_KID: 'absent' }))).rejects.toThrow(/absent\.pem not found/);
   });
 
   it('starts with the database, broker, People and Organization all down: live, not ready', async () => {
@@ -51,7 +41,13 @@ describe('startup', () => {
       expect((await fetch(url(management, '/health/live'))).status).toBe(200);
       const ready = await fetch(url(management, '/health/ready'));
       expect(ready.status).toBe(503);
-      expect(await ready.json()).toEqual({ status: 'DOWN' });
+      // Down, and why - never the driver's message, which can name hosts and roles.
+      expect(await ready.json()).toEqual({
+        status: 'error',
+        info: {},
+        error: { database: { status: 'down' } },
+        details: { database: { status: 'down' } },
+      });
 
       // Unknown routes answer in 001's error shape, with a correlation id.
       const res = await fetch(url(application, '/api/v1/nothing-here'), {

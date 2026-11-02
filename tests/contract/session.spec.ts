@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { splitTenant } from '../../src/crypto/tokens';
-import { RefreshToken } from '../../src/sensitive';
+import { RefreshToken } from '../../src/common/sensitive';
 import { RunningService, type Gym } from '../support/service';
 import { expectConforms } from '../support/openapi';
 

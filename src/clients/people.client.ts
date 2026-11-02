@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { EmailAddress } from '../sensitive';
+import type { EmailAddress } from '../common/sensitive';
 import { DependencyUnavailable, type HttpClient } from './http';
 
 /**

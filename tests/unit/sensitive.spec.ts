@@ -1,6 +1,6 @@
 import { inspect, format } from 'node:util';
 import { Logger as NestLogger } from '@nestjs/common';
-import { Capability, EmailAddress, RefreshToken, Secret } from '../../src/sensitive';
+import { Capability, EmailAddress, RefreshToken, Secret } from '../../src/common/sensitive';
 
 /**
  * Every ordinary way a value reaches text must yield "[redacted]" (R-017).

@@ -1,6 +1,6 @@
 import { PostgreSqlContainer } from '@testcontainers/postgresql';
 import { RabbitMQContainer } from '@testcontainers/rabbitmq';
-import { migrate } from '../src/persistence/migrate';
+import { migrate } from '../src/database/migrate';
 import { TEST_APP_PASSWORD, appUrlFrom } from './support/db';
 
 /**

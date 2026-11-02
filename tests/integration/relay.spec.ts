@@ -1,14 +1,14 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import amqplib, { type Channel, type ChannelModel, type ConsumeMessage } from 'amqplib';
 import type { Client } from 'pg';
-import { closeDatabase, openDatabase, withTenant } from '../../src/persistence/db';
+import { closeDatabase, openDatabase, withTenant } from '../../src/database/db';
 import { OutboxCipher } from '../../src/crypto/outbox-cipher';
 import { Metrics } from '../../src/observability/metrics';
 import { Broker } from '../../src/messaging/broker';
 import { DeliveryOutbox } from '../../src/messaging/delivery-outbox';
 import { writeNotice } from '../../src/messaging/outbox';
 import { Relay } from '../../src/messaging/relay';
-import { Capability, EmailAddress } from '../../src/sensitive';
+import { Capability, EmailAddress } from '../../src/common/sensitive';
 import { appUrl, ownerUrl, rawClient } from '../support/db';
 import { waitFor } from '../support/wait';
 

@@ -3,12 +3,12 @@ const tseslint = require('typescript-eslint');
 /**
  * The "must never have" list in tasks.md, enforced where it can be rather than
  * left to review. The rest - which db.ts exports may be used outside
- * src/persistence - is tests/architecture/db-access.spec.ts.
+ * src/database - is tests/architecture/db-access.spec.ts.
  */
 const FORBIDDEN_IN_SRC = [
   {
     name: 'pg',
-    message: 'Only src/persistence/ may reach the driver. Everything else goes through withTenant() or asSystem() (research R-002).',
+    message: 'Only src/database/ may reach the driver. Everything else goes through withTenant() or asSystem() (research R-002).',
   },
   { name: 'typeorm', message: 'No ORM: the transaction boundary must stay a visible line of code (research R-002).' },
   { name: '@prisma/client', message: 'No ORM (research R-002).' },
@@ -28,7 +28,7 @@ module.exports = tseslint.config(
   },
   {
     // The single permitted exception, declared last so it wins.
-    files: ['src/persistence/**/*.ts'],
+    files: ['src/database/**/*.ts'],
     rules: {
       'no-restricted-imports': ['error', { paths: FORBIDDEN_IN_SRC.filter((p) => p.name !== 'pg') }],
     },

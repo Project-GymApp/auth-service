@@ -1,5 +1,5 @@
 import { Logger } from '../../src/observability/logging';
-import { Secret } from '../../src/sensitive';
+import { Secret } from '../../src/common/sensitive';
 import { SecretsHarness } from './harness';
 import { RunningService } from '../support/service';
 import { SCENARIOS, REQUIRED_PATHS } from './scenarios';

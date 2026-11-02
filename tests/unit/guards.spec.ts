@@ -2,14 +2,15 @@ import 'reflect-metadata';
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { Controller, Get, type INestApplication, Module, UseGuards } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
-import { ErrorFilter } from '../../src/api/error.filter';
+import { ErrorFilter } from '../../src/common/error.filter';
 import { SessionTokens } from '../../src/crypto/session-token';
 import { SigningKeys } from '../../src/crypto/signing-keys';
 import { correlationMiddleware } from '../../src/observability/correlation';
-import { OPERATOR_CREDENTIAL, OperatorGuard } from '../../src/security/operator.guard';
-import { PermissionGuard, RequiresPermission } from '../../src/security/permission.guard';
-import { SessionGuard } from '../../src/security/session.guard';
+import { OperatorGuard } from '../../src/common/guards/operator.guard';
+import { PermissionGuard, RequiresPermission } from '../../src/common/guards/permission.guard';
+import { SessionGuard } from '../../src/common/guards/session.guard';
 
 /**
  * The three guards through a real Nest pipeline (FR-061, FR-087,
@@ -45,7 +46,7 @@ describe('guards', () => {
       controllers: [Probe],
       providers: [
         { provide: SessionTokens, useValue: tokens },
-        { provide: OPERATOR_CREDENTIAL, useValue: CREDENTIAL },
+        { provide: ConfigService, useValue: new ConfigService({ AUTH_OPERATOR_CREDENTIAL: CREDENTIAL }) },
         SessionGuard,
         PermissionGuard,
         OperatorGuard,

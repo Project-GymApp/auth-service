@@ -1,6 +1,6 @@
 import { API_CONTROLLERS, OPERATOR_CONTROLLERS } from '../../src/app';
-import { withTenant } from '../../src/persistence/db';
-import { issueCapability } from '../../src/domain/capabilities';
+import { withTenant } from '../../src/database/db';
+import { issueCapability } from '../../src/auth/capabilities';
 import { TENANT_SCOPED } from '../support/db';
 import { documented, servedRoutes } from '../support/routes';
 import { RunningService, type Gym } from '../support/service';

@@ -1,3 +1,4 @@
+import { Injectable } from '@nestjs/common';
 import { Counter, Registry } from 'prom-client';
 
 /**
@@ -17,6 +18,7 @@ export const UNRESOLVED = 'unresolved';
 export type Flow = 'sign_in' | 'renewal' | 'recovery' | 'capability';
 export type DeliveryOutcome = 'written' | 'published' | 'publish_failed' | 'expired_unpublished';
 
+@Injectable()
 export class Metrics {
   readonly registry = new Registry();
 

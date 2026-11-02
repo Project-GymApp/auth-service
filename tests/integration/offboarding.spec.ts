@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import amqplib, { type Channel, type ChannelModel } from 'amqplib';
-import { withTenant } from '../../src/persistence/db';
-import { issueCapability } from '../../src/domain/capabilities';
+import { withTenant } from '../../src/database/db';
+import { issueCapability } from '../../src/auth/capabilities';
 import { Consumer } from '../../src/messaging/consumers/consumer';
 import { z } from 'zod';
 import { RunningService, type Gym } from '../support/service';

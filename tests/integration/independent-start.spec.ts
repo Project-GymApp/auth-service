@@ -1,8 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { loadConfig } from '../../src/config/config.schema';
-import { serve, wire, type Listeners, type Wiring } from '../../src/app';
 import { appUrl } from '../support/db';
-import { RunningService, testEnv, urlOf } from '../support/service';
+import { RunningService, boot, testEnv, urlOf } from '../support/service';
 import { waitFor } from '../support/wait';
 
 /**
@@ -14,9 +12,8 @@ import { waitFor } from '../support/wait';
  */
 describe('independent start', () => {
   it('ready with every dependency but its database down; roles and catalog work; recovery answers 202', async () => {
-    const w: Wiring = wire(loadConfig(testEnv({ DATABASE_URL: appUrl() })));
-    await w.start(); // broker unreachable: never throws
-    const l: Listeners = await serve(w, { application: 0, operator: 0, management: 0 });
+    const running = await boot(testEnv({ DATABASE_URL: appUrl() })); // broker unreachable: never throws
+    const { w, l } = running;
     try {
       expect((await fetch(urlOf(l.management, '/health/ready'))).status).toBe(200);
       expect(w.broker.isConnected).toBe(false);
@@ -46,8 +43,7 @@ describe('independent start', () => {
       expect(recovery.status).toBe(202);
       await w.recovery.drained();
     } finally {
-      for (const s of Object.values(l)) await s.close();
-      await w.stop();
+      await running.close();
     }
   });
 

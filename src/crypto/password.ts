@@ -1,5 +1,5 @@
 import { randomBytes, scrypt as scryptCb, timingSafeEqual, type ScryptOptions } from 'node:crypto';
-import { Secret } from '../sensitive';
+import { Secret } from '../common/sensitive';
 
 /**
  * Password hashing (research R-004): scrypt from node:crypto, N=2^17, r=8,

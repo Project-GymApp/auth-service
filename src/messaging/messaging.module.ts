@@ -1,0 +1,68 @@
+import { Inject, Module, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { AppConfig } from '../config/app-config';
+import { CryptoModule } from '../crypto/crypto.module';
+import { OutboxCipher } from '../crypto/outbox-cipher';
+import { Metrics } from '../observability/metrics';
+import { ObservabilityModule } from '../observability/observability.module';
+import { Broker } from './broker';
+import { DeliveryOutbox } from './delivery-outbox';
+import { Relay } from './relay';
+import { staffDeactivatedConsumer } from './consumers/staff-deactivated.consumer';
+import { tenantReactivatedConsumer } from './consumers/tenant-reactivated.consumer';
+import { tenantSuspendedConsumer } from './consumers/tenant-suspended.consumer';
+
+/**
+ * The broker, both outboxes' relay, and People's and Organization's notices
+ * this service acts on (research R-009 to R-011).
+ *
+ * At bootstrap: connect (never throws - the service runs with the broker
+ * down), register the consumers so every reconnect re-attaches them, start
+ * the relay. At destroy, before the pool closes: stop the relay, then the broker.
+ */
+export const CONSUMERS = Symbol('CONSUMERS');
+
+type Config = ConfigService<AppConfig, true>;
+
+@Module({
+  imports: [CryptoModule, ObservabilityModule],
+  providers: [
+    { provide: Broker, useFactory: (c: Config) => new Broker(c.get('BROKER_URL', { infer: true })), inject: [ConfigService] },
+    Relay,
+    {
+      provide: DeliveryOutbox,
+      useFactory: (cipher: OutboxCipher, c: Config, metrics: Metrics) =>
+        new DeliveryOutbox(cipher, c.get('DELIVERY_CEILING_HOURS', { infer: true }), metrics),
+      inject: [OutboxCipher, ConfigService, Metrics],
+    },
+    {
+      provide: CONSUMERS,
+      useFactory: (broker: Broker) => [
+        staffDeactivatedConsumer(broker),
+        tenantSuspendedConsumer(broker),
+        tenantReactivatedConsumer(broker),
+      ],
+      inject: [Broker],
+    },
+  ],
+  exports: [Broker, Relay, DeliveryOutbox],
+})
+export class MessagingModule implements OnApplicationBootstrap, OnModuleDestroy {
+  constructor(
+    private readonly broker: Broker,
+    private readonly relay: Relay,
+    @Inject(CONSUMERS) private readonly consumers: ReadonlyArray<{ start(): Promise<void> }>,
+    private readonly config: ConfigService<AppConfig, true>,
+  ) {}
+
+  async onApplicationBootstrap(): Promise<void> {
+    await this.broker.start();
+    for (const c of this.consumers) await c.start();
+    this.relay.start(this.config.get('RELAY_INTERVAL_MS', { infer: true }));
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    this.relay.stop();
+    await this.broker.stop();
+  }
+}

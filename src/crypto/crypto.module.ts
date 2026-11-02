@@ -1,0 +1,34 @@
+import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { AppConfig } from '../config/app-config';
+import { OutboxCipher } from './outbox-cipher';
+import { SessionTokens } from './session-token';
+import { SigningKeys } from './signing-keys';
+
+/**
+ * Keys load at construction, so a missing or undersized signing key or a
+ * malformed outbox key fails startup before any port opens.
+ */
+type Config = ConfigService<AppConfig, true>;
+
+@Module({
+  providers: [
+    {
+      provide: SigningKeys,
+      useFactory: (c: Config) => SigningKeys.load(c.get('AUTH_SIGNING_KEYS_DIR', { infer: true }), c.get('AUTH_SIGNING_KID', { infer: true })),
+      inject: [ConfigService],
+    },
+    {
+      provide: SessionTokens,
+      useFactory: (keys: SigningKeys, c: Config) => new SessionTokens(keys, c.get('ACCESS_TOKEN_TTL_SECONDS', { infer: true })),
+      inject: [SigningKeys, ConfigService],
+    },
+    {
+      provide: OutboxCipher,
+      useFactory: (c: Config) => new OutboxCipher(c.get('AUTH_OUTBOX_KEY', { infer: true })),
+      inject: [ConfigService],
+    },
+  ],
+  exports: [SigningKeys, SessionTokens, OutboxCipher],
+})
+export class CryptoModule {}

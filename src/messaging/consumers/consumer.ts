@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { withTenant, type Tx } from '../../persistence/db';
+import { withTenant, type Tx } from '../../database/db';
 import { contextFrom, runWithContext, setContextTenant } from '../../observability/correlation';
 import { Logger, errorCode } from '../../observability/logging';
 import type { Broker, Verdict } from '../broker';

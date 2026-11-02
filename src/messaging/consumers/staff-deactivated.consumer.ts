@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Tx } from '../../persistence/db';
+import type { Tx } from '../../database/db';
 import { writeNotice } from '../outbox';
 import type { Broker } from '../broker';
 import { Consumer, type Consumed, type ConsumerOptions } from './consumer';

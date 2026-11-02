@@ -3,13 +3,20 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
-import type { INestApplication } from '@nestjs/common';
+import type { INestApplication, INestApplicationContext } from '@nestjs/common';
 import type { Client } from 'pg';
-import { loadConfig } from '../../src/config/config.schema';
-import { type Listeners, type Wiring, serve, wire } from '../../src/app';
+import { type Listeners, createCore, serve, shutdown } from '../../src/app';
+import { RecoveryService } from '../../src/auth/recovery.service';
+import { OutboxCipher } from '../../src/crypto/outbox-cipher';
+import { SessionTokens } from '../../src/crypto/session-token';
+import { SigningKeys } from '../../src/crypto/signing-keys';
+import { Broker } from '../../src/messaging/broker';
 import type { DeliveryPayload } from '../../src/messaging/delivery-outbox';
+import { Relay } from '../../src/messaging/relay';
+import { Metrics } from '../../src/observability/metrics';
+import { CatalogService } from '../../src/permissions/catalog.service';
 import { hashSecret } from '../../src/crypto/password';
-import { Secret } from '../../src/sensitive';
+import { Secret } from '../../src/common/sensitive';
 import { appUrl, ownerUrl, rawClient } from './db';
 import { Stubs, type StubPerson, type StubTenant } from './stubs';
 import { waitFor } from './wait';
@@ -48,14 +55,50 @@ export interface Gym {
   owner: StubPerson;
 }
 
+/** The running service's providers a test reaches for directly. */
+export interface Handles {
+  readonly broker: Broker;
+  readonly relay: Relay;
+  readonly metrics: Metrics;
+  readonly tokens: SessionTokens;
+  readonly keys: SigningKeys;
+  readonly cipher: OutboxCipher;
+  readonly catalog: CatalogService;
+  readonly recovery: RecoveryService;
+}
+
+export function handles(core: INestApplicationContext, l: Listeners): Handles {
+  return {
+    broker: core.get(Broker),
+    relay: core.get(Relay),
+    metrics: core.get(Metrics),
+    tokens: core.get(SessionTokens),
+    keys: core.get(SigningKeys),
+    cipher: core.get(OutboxCipher),
+    catalog: l.application.get(CatalogService),
+    recovery: l.application.get(RecoveryService),
+  };
+}
+
+/** Core and listeners on free ports, as main.ts starts them. */
+export async function boot(env: NodeJS.ProcessEnv, ports = { application: 0, operator: 0, management: 0 }) {
+  const core = await createCore(env);
+  const l = await serve(core, ports);
+  return { core, l, w: handles(core, l), close: () => shutdown(core, l) };
+}
+
 export class RunningService {
   private constructor(
-    public w: Wiring,
+    private core: INestApplicationContext,
     public l: Listeners,
     readonly stubs: Stubs,
     readonly owner: Client,
     private readonly env: NodeJS.ProcessEnv,
-  ) {}
+  ) {
+    this.w = handles(core, l);
+  }
+
+  w: Handles;
 
   /** `prepareKeys` may add files to the signing-keys directory before the keys load. */
   static async start(over: Record<string, string> = {}, prepareKeys?: (dir: string) => void): Promise<RunningService> {
@@ -66,15 +109,14 @@ export class RunningService {
       PEOPLE_BASE_URL: stubs.peopleUrl,
       ORGANIZATION_BASE_URL: stubs.organizationUrl,
       DEPENDENCY_TIMEOUT_MS: '300',
+      // An hour: in effect the relay never runs on its own; tests drain it.
+      RELAY_INTERVAL_MS: '3600000',
       ...over,
     });
     prepareKeys?.(env.AUTH_SIGNING_KEYS_DIR!);
-    const w = wire(loadConfig(env));
-    await w.broker.start();
+    const { core, l, w } = await boot(env);
     await waitFor(() => w.broker.isConnected, 10_000, 'broker');
-    for (const c of w.consumers) await c.start();
-    const l = await serve(w, { application: 0, operator: 0, management: 0 });
-    return new RunningService(w, l, stubs, await rawClient(ownerUrl()), env);
+    return new RunningService(core, l, stubs, await rawClient(ownerUrl()), env);
   }
 
   get keysDir(): string {
@@ -88,13 +130,11 @@ export class RunningService {
   async restart(over: Record<string, string> = {}): Promise<void> {
     const port = (this.l.application.getHttpServer().address() as AddressInfo).port;
     await this.stopListening();
-    await this.w.stop();
+    await this.core.close();
     Object.assign(this.env, over);
-    this.w = wire(loadConfig(this.env));
-    await this.w.broker.start();
-    await waitFor(() => this.w.broker.isConnected, 10_000, 'broker');
-    for (const c of this.w.consumers) await c.start();
-    this.l = await serve(this.w, { application: port, operator: 0, management: 0 });
+    const { core, l, w } = await boot(this.env, { application: port, operator: 0, management: 0 });
+    [this.core, this.l, this.w] = [core, l, w];
+    await waitFor(() => w.broker.isConnected, 10_000, 'broker');
     this.listening = true;
   }
 
@@ -109,7 +149,7 @@ export class RunningService {
 
   async close(): Promise<void> {
     await this.stopListening();
-    await this.w.stop();
+    await this.core.close();
     await this.stubs.stop();
     await this.owner.end();
   }

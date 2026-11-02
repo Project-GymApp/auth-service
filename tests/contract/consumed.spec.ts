@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { DependencyUnavailable, HttpClient } from '../../src/clients/http';
 import { OrganizationClient } from '../../src/clients/organization.client';
 import { PeopleClient } from '../../src/clients/people.client';
-import { EmailAddress } from '../../src/sensitive';
+import { EmailAddress } from '../../src/common/sensitive';
 import { Stubs } from '../support/stubs';
 
 /**

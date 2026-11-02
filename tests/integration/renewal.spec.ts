@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { hashSecret } from '../../src/crypto/password';
-import { Secret } from '../../src/sensitive';
+import { Secret } from '../../src/common/sensitive';
 import { RunningService, type Gym } from '../support/service';
 
 /**

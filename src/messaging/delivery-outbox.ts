@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import type { Tx } from '../persistence/db';
+import type { Tx } from '../database/db';
 import type { OutboxCipher } from '../crypto/outbox-cipher';
 import type { Metrics } from '../observability/metrics';
-import type { Capability, EmailAddress } from '../sensitive';
+import type { Capability, EmailAddress } from '../common/sensitive';
 
 /**
  * Writes a delivery request for Notification into `delivery_outbox`, inside
