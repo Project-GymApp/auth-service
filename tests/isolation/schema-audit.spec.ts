@@ -52,6 +52,7 @@ describe('isolation: schema audit', () => {
        WHERE c.relkind = 'r'
          AND NOT EXISTS (SELECT 1 FROM pg_attribute a
                           WHERE a.attrelid = c.oid AND a.attname = 'tenant_id' AND NOT a.attisdropped)`);
-    expect(rows.map((r) => r.table).sort()).toEqual(['permissions', 'schema_migrations']);
+    // client_assertions holds service callers' used assertion ids (001 C21): a caller is a service, never a gym.
+    expect(rows.map((r) => r.table).sort()).toEqual(['client_assertions', 'permissions', 'schema_migrations']);
   });
 });

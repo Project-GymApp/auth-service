@@ -106,6 +106,20 @@ const CASES: Record<string, (ctx: Ctx) => Promise<void>> = {
     expect(await as(b.session.accessToken)).toBe(none);
   },
 
+  'post /internal/v1/oauth/token': async ({ svc, a, b }) => {
+    // Not tenant-scoped: a caller is a service, never a gym. No gym's session
+    // reaches it as one - each is refused alike, and nothing of a gym is returned.
+    for (const g of [a, b]) {
+      const res = await svc.api('/internal/v1/oauth/token', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${g.session.accessToken}`, 'content-type': 'application/x-www-form-urlencoded' },
+        body: `grant_type=client_credentials&client_assertion_type=${encodeURIComponent('urn:ietf:params:oauth:client-assertion-type:jwt-bearer')}&client_assertion=${g.session.accessToken}&audience=people`,
+      });
+      expect(res.status).toBe(401);
+      expect(await res.json()).toEqual({ error: 'invalid_client' });
+    }
+  },
+
   'get /api/v1/permissions': async ({ svc, a, b }) => {
     // Platform-global: the same answer to every gym.
     const as = async (p: Party) => (await svc.authed(p.session.accessToken, '/api/v1/permissions')).text();

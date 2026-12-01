@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AppConfig } from '../config/app-config';
 import { OutboxCipher } from './outbox-cipher';
+import { OutboundCredentials, ServiceTokens } from './service-tokens';
 import { SessionTokens } from './session-token';
 import { SigningKeys } from './signing-keys';
 
@@ -28,7 +29,9 @@ type Config = ConfigService<AppConfig, true>;
       useFactory: (c: Config) => new OutboxCipher(c.get('AUTH_OUTBOX_KEY', { infer: true })),
       inject: [ConfigService],
     },
+    { provide: ServiceTokens, useFactory: (keys: SigningKeys) => new ServiceTokens(keys), inject: [SigningKeys] },
+    { provide: OutboundCredentials, useFactory: (tokens: ServiceTokens) => new OutboundCredentials(tokens), inject: [ServiceTokens] },
   ],
-  exports: [SigningKeys, SessionTokens, OutboxCipher],
+  exports: [SigningKeys, SessionTokens, OutboxCipher, ServiceTokens, OutboundCredentials],
 })
 export class CryptoModule {}

@@ -19,7 +19,7 @@ consumed responses, token claims and broker messages · `@nestjs/terminus` for h
 
 | Port | Surface |
 |---|---|
-| `8083` | `/api/v1/**`: sign-in family, roles, assignments, catalog, authorization view · `/internal/v1/.well-known/jwks.json` (C13) |
+| `8083` | `/api/v1/**`: sign-in family, roles, assignments, catalog, authorization view · `/internal/v1/.well-known/jwks.json` (C13) · `/internal/v1/oauth/token`: service credentials for internal calls (C21) |
 | `9083` | `/operator/v1/**`: provisioning step 4. Mounted on this port only, behind a static credential, refused to any staff session |
 | `8183` | `/health/live`, `/health/ready` (own database only), `/metrics` |
 
@@ -61,8 +61,9 @@ A change that introduces any of these is wrong, however convenient:
 
 1. **A database client obtained outside `withTenant()` or `asSystem()`.** The pool is not exported.
    ESLint and `tests/architecture/db-access.spec.ts` enforce it.
-2. **`BYPASSRLS`, a security-definer lookup, or `DELETE` on any table but `credentials` and
-   `delivery_outbox`.** `tests/isolation/database-role.spec.ts` asserts it.
+2. **`BYPASSRLS`, a security-definer lookup, or `DELETE` on any table but `credentials`,
+   `delivery_outbox` and `client_assertions`** (used service-assertion ids, dropped once expired - not
+   history). `tests/isolation/database-role.spec.ts` asserts it.
 3. **A stored email address, a stored display name, a plaintext capability or token, or a logged
    secret.** `tests/secrets/` searches every log line, metric, row, broker message and outbound body.
 4. **An operation that sets another person's secret, deletes a role, reads a stored hash, or writes
@@ -98,7 +99,13 @@ sibling folders. A missing repository fails those tests; it never skips them.
 
 Every variable is in `.env.example`. The service refuses to start on a missing or malformed value,
 and the error names the variable, never its value. It also refuses a signing key that is absent,
-not RSA, or under 3072 bits.
+not RSA, or under 3072 bits, and the same of any calling service's key.
+
+**Service credentials (001 C21).** Every internal call in the platform authenticates its caller. This
+service issues the credentials at `/internal/v1/oauth/token` and presents its own on every call to
+People and Organization. Who may call what is C21's table, held in `src/service-credentials/grants.ts`
+- code, so a deploy cannot widen it. A caller registers by its **public** key in
+`AUTH_SERVICE_CLIENTS_DIR`; nothing secret is stored here. Rotation: `docs/operations.md`.
 
 ## Stated bounds
 

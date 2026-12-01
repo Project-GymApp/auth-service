@@ -7,6 +7,7 @@ import { loadConfig } from './config/app-config';
 import { CryptoModule } from './crypto/crypto.module';
 import { OutboxCipher } from './crypto/outbox-cipher';
 import { SessionTokens } from './crypto/session-token';
+import { ServiceTokens } from './crypto/service-tokens';
 import { SigningKeys } from './crypto/signing-keys';
 import { DatabaseModule } from './database/database.module';
 import { DeliveryOutbox } from './messaging/delivery-outbox';
@@ -44,7 +45,7 @@ export class CoreModule {
 }
 
 /** What feature modules may inject from the core. */
-const SHARED = [ConfigService, Metrics, SigningKeys, SessionTokens, OutboxCipher, PeopleClient, OrganizationClient, DeliveryOutbox];
+const SHARED = [ConfigService, Metrics, SigningKeys, SessionTokens, ServiceTokens, OutboxCipher, PeopleClient, OrganizationClient, DeliveryOutbox];
 
 /**
  * The core's instances, handed to a listener's container as values. Global,

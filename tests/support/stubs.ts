@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { randomUUID } from 'node:crypto';
+import { type JWTPayload, jwtVerify, type KeyLike } from 'jose';
 
 /**
  * Stub People and Organization servers built from their published contracts
@@ -44,6 +45,14 @@ export class Stubs {
   readonly mode: Record<'people' | 'organization', Mode> = { people: 'answer', organization: 'answer' };
   /** Answers in place of the contract, for a provider misbehaving in a specific way. */
   override?: (service: 'people' | 'organization', path: string) => [number, unknown] | undefined;
+  /**
+   * When set, both stubs verify the caller as 001 C21 requires of every
+   * internal contract: a service token signed by a key this resolves, for
+   * their own audience, carrying the contract's scope. 401 otherwise, 403
+   * without the scope. Unset, they accept any caller - for tests that build
+   * a client without credentials.
+   */
+  publicKey?: (kid: string) => KeyLike | undefined;
 
   private servers: Server[] = [];
   peopleUrl = '';
@@ -104,14 +113,41 @@ export class Stubs {
         this.requests.push({ service, method: req.method ?? '', path: req.url ?? '', headers: req.headers, body });
         if (this.mode[service] === 'hang') return; // never answers; the caller's timeout fires
         if (this.mode[service] === 'refuse') return send(res, 503, { title: 'unavailable' });
-        const [status, payload] = this.override?.(service, req.url ?? '') ?? handle(req, body);
-        send(res, status, payload);
+        void this.authorized(service, req).then((refusal) => {
+          if (refusal) return send(res, refusal, { title: refusal === 401 ? 'unauthorized' : 'forbidden' });
+          const [status, payload] = this.override?.(service, req.url ?? '') ?? handle(req, body);
+          send(res, status, payload);
+        });
       });
     });
     this.servers.push(server);
     return new Promise((resolve) =>
       server.listen(port, '127.0.0.1', () => resolve(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)),
     );
+  }
+
+  /** C21's verification steps; the refusing status, or undefined to proceed. */
+  private async authorized(service: 'people' | 'organization', req: IncomingMessage): Promise<number | undefined> {
+    if (!this.publicKey) return undefined;
+    const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1];
+    if (!token) return 401;
+    let claims: JWTPayload;
+    try {
+      ({ payload: claims } = await jwtVerify(
+        token,
+        (header) => {
+          const key = header.kid ? this.publicKey!(header.kid) : undefined;
+          if (!key) throw new Error('unknown key');
+          return key;
+        },
+        { algorithms: ['RS256'], issuer: 'virtue-auth', audience: service, typ: 'svc+jwt', clockTolerance: 30 },
+      ));
+    } catch {
+      return 401;
+    }
+    if (claims.token_use !== 'service') return 401;
+    const scopes = String(claims.scope ?? '').split(' ');
+    return scopes.includes(scopeOf(service, req.url ?? '')) ? undefined : 403;
   }
 
   private people(req: IncomingMessage, body: string): [number, unknown] {
@@ -156,4 +192,11 @@ export class Stubs {
 function send(res: ServerResponse, status: number, payload: unknown): void {
   res.writeHead(status, { 'content-type': 'application/json' });
   res.end(JSON.stringify(payload));
+}
+
+/** The C21 scope each stubbed contract requires. */
+function scopeOf(service: 'people' | 'organization', url: string): string {
+  if (service === 'people') return url.endsWith('/resolve-login') ? 'people:resolve-login' : 'people:staff-active';
+  if (url.includes('/by-slug/')) return 'organization:tenant-by-slug';
+  return url.endsWith('/identity') ? 'organization:tenant-identity' : 'organization:tenant-status';
 }

@@ -1,6 +1,6 @@
 import { applyDecorators } from '@nestjs/common';
 import { Type, plainToInstance } from 'class-transformer';
-import { IsInt, IsString, Matches, Max, Min, MinLength, ValidateBy, validateSync } from 'class-validator';
+import { IsInt, IsOptional, IsString, Matches, Max, Min, MinLength, ValidateBy, validateSync } from 'class-validator';
 
 /**
  * Every operational bound is configuration, not code (FR-008, FR-010, FR-015,
@@ -39,6 +39,11 @@ export class AppConfig {
   @Is32ByteBase64() AUTH_OUTBOX_KEY!: string;
   // Long enough that guessing it is not the weak point (002 R-005).
   @IsString() @MinLength(32) AUTH_OPERATOR_CREDENTIAL!: string;
+
+  // --- Service credentials (001 C21, FR-103). Callers' PUBLIC keys, <client-id>.<kid>.pem;
+  // absent or empty registers nobody. The URL is the `aud` every client assertion must carry.
+  @IsOptional() @IsString() AUTH_SERVICE_CLIENTS_DIR?: string;
+  @IsUrl() AUTH_TOKEN_ENDPOINT_URL!: string;
 
   // --- Lockout (FR-008, research R-006)
   @PositiveInt() LOCKOUT_THRESHOLD = 5;

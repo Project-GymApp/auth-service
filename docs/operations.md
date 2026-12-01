@@ -54,9 +54,33 @@ Do not wait out the 10 minutes: tokens signed by the leaked key must stop verify
 signs out everyone whose access token came from the old key; their next renewal gets a new one.
 Where keys are kept is still open (constitution, open decision 12).
 
+## Registering and rotating a calling service's key (001 C21)
+
+A service that calls another's internal contract proves who it is with a JWT signed by its own
+RS256 key (3072 bits or more). This service holds only the public half, as
+`AUTH_SERVICE_CLIENTS_DIR/<client-id>.<kid>.pem` - for example `organization.2026-12.pem`. What
+that client may then obtain is C21's table, not anything in the file.
+
+Rotation is three deploys and no code, like the signing key's:
+
+1. **Add** `<client-id>.<new-kid>.pem` here and restart. Both keys are accepted.
+2. **Switch** the caller to sign with the new key and `kid`.
+3. **Remove** the old file here and restart.
+
+Removing a client's every file stops it obtaining tokens at once; tokens already issued keep working
+until they expire, at most five minutes later.
+
+**What depends on this service now.** Other services' **outbound** internal calls need a token from
+here once their cached one expires (R-018, accepted). A caller that cannot reach this service keeps its
+token for up to five minutes, then its internal calls fail closed. **Incoming** requests are still
+verified locally everywhere; nothing calls this service to authorize a request.
+
 ## Verifying sessions in another service
 
-Point the service at the JWKS URL and accept only `RS256` from issuer `virtue-auth`. Organization
+Point the service at the JWKS URL and accept only `RS256` from issuer `virtue-auth`. A staff
+session has no `token_use`; a service token (C21) has `token_use: service`, `typ: svc+jwt`, an `aud`
+and a `scope`, and is verified against the same JWKS - see C21, *Verifying it*. Never accept one where
+the other is expected. Organization
 and People do this through `virtue.security.jwt.jwks-uri`, with no code change (002 R-004).
 Nothing else is needed: no call to this service, and verification keeps working while it is down
 (SC-016).

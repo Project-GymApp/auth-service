@@ -18,6 +18,20 @@ decision 12):
   request:** the relay cannot open them, and they expire unsent. Change it only once the table is
   empty.
 
+The signing keys now also sign **service tokens** (001 C21): a leaked private key mints credentials
+for every internal contract, not only sessions. The same rotation answers both.
+
+`AUTH_SERVICE_CLIENTS_DIR` is **not** secret: it holds calling services' public keys only, so a leaked
+copy impersonates nobody. Its integrity matters instead - whoever can add a file there can register a
+key under a client id C21's table grants. Mount it read-only, like the signing keys.
+
+## Internal calls depend on this service
+
+Since C21, a service with no cached token cannot call another's internal contract without this one.
+That dependency is on **outbound** calls only and was accepted in 001 R-018; incoming requests are
+verified locally everywhere. A caller that cannot reach this service keeps its token five minutes, then
+fails closed.
+
 ## A lockout can be triggered by anyone who knows an address
 
 Five wrong passwords against a gym's short code and an employee's address lock that credential for

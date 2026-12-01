@@ -446,6 +446,70 @@ paths:
                         use: { const: sig }
                         alg: { const: RS256 }
 
+  /internal/v1/oauth/token:
+    post:
+      tags: [internal]
+      operationId: serviceToken
+      description: >-
+        001 C21. OAuth 2.0 client credentials with a private_key_jwt assertion (RFC 6749 §4.4,
+        RFC 7523). A calling service gets a five-minute token for one audience and only the scopes
+        C21's table gives it there. Errors follow RFC 6749, not the problem-details shape, so
+        standard clients work unchanged. Not tenant-scoped: a caller is a service, never a gym.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [grant_type, client_assertion_type, client_assertion, audience]
+              properties:
+                grant_type: { const: client_credentials }
+                client_assertion_type: { const: 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer' }
+                client_assertion:
+                  type: string
+                  description: RS256 JWT signed with the caller's own key; iss = sub = client id, aud = this endpoint, jti unique, at most 60 s from iat to exp.
+                audience: { type: string, enum: [people, organization] }
+                scope:
+                  type: string
+                  description: Space-separated; absent means every scope C21 gives this caller at the audience.
+      responses:
+        '200':
+          description: A service token.
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [access_token, token_type, expires_in, scope]
+                additionalProperties: false
+                properties:
+                  access_token: { type: string }
+                  token_type: { const: Bearer }
+                  expires_in: { const: 300 }
+                  scope: { type: string }
+        '400':
+          description: Malformed request or another grant type.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OAuthError' }
+        '401':
+          description: Unknown client, bad signature, expired or replayed assertion.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OAuthError' }
+        '403':
+          description: An audience or scope C21's table does not give this caller.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OAuthError' }
+        '503':
+          description: The replay check could not be made; safe to retry.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OAuthError' }
+
   /operator/v1/tenants/{tenantId}/owner:
     parameters:
       - name: tenantId
@@ -581,6 +645,14 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
 
   schemas:
+    OAuthError:
+      type: object
+      description: RFC 6749 §5.2 error, used by the token endpoint only (001 C21).
+      required: [error]
+      additionalProperties: false
+      properties:
+        error:
+          enum: [invalid_request, unsupported_grant_type, invalid_client, invalid_scope, temporarily_unavailable]
     Error:
       type: object
       description: 001 contracts/README.md, Error shape. Never echoes the request.

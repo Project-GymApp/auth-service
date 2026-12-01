@@ -23,10 +23,16 @@ export interface HttpResponse {
 }
 
 export class HttpClient {
+  /**
+   * `authorize` supplies the service token this caller presents (001 C21,
+   * FR-105). A provider refusing it answers 401 or 403, which no consumed
+   * contract accepts as an answer, so the call fails closed like any other.
+   */
   constructor(
     private readonly name: string,
     private readonly baseUrl: string,
     private readonly timeoutMs: number,
+    private readonly authorize?: () => Promise<string>,
   ) {}
 
   async request(
@@ -34,11 +40,13 @@ export class HttpClient {
     path: string,
     opts: { headers?: Record<string, string>; body?: string } = {},
   ): Promise<HttpResponse> {
+    const bearer: Record<string, string> = this.authorize ? { authorization: `Bearer ${await this.authorize()}` } : {};
     let res: Response;
     try {
       res = await fetch(new URL(path, this.baseUrl), {
         method,
         headers: {
+          ...bearer,
           accept: 'application/json',
           traceparent: outboundTraceparent(),
           ...(opts.body !== undefined ? { 'content-type': 'application/json' } : {}),

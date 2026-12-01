@@ -10,7 +10,8 @@ import { ownerUrl, rawClient } from '../support/db';
  * and against a well-meaning DELETE grant on history.
  */
 const APP_ROLE = 'auth_app';
-const DELETABLE = ['credentials', 'delivery_outbox'];
+// client_assertions: used-assertion ids, dropped once expired - not history (001 C21, migration 006).
+const DELETABLE = ['client_assertions', 'credentials', 'delivery_outbox'];
 
 describe('isolation: the application role', () => {
   let owner: Client;
@@ -54,7 +55,7 @@ describe('isolation: the application role', () => {
     expect(rows).toEqual([]);
   });
 
-  it('holds DELETE on exactly credentials and delivery_outbox', async () => {
+  it('holds DELETE on exactly client_assertions, credentials and delivery_outbox', async () => {
     const deletable: string[] = [];
     for (const t of await tables()) if (await has(t, 'DELETE')) deletable.push(t);
     expect(deletable).toEqual(DELETABLE);

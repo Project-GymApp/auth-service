@@ -42,6 +42,7 @@ describe('contract: OpenAPI conformance', () => {
         'put /api/v1/staff/{staffId}/permissions/{code}',
         'delete /api/v1/staff/{staffId}/permissions/{code}',
         'get /internal/v1/.well-known/jwks.json',
+        'post /internal/v1/oauth/token',
         'put /operator/v1/tenants/{tenantId}/owner',
       ].sort(),
     );

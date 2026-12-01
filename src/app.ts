@@ -13,6 +13,7 @@ import { correlationMiddleware } from './observability/correlation';
 import { OperatorModule } from './operator/operator.module';
 import { PermissionsModule } from './permissions/permissions.module';
 import { RolesModule } from './roles/roles.module';
+import { ServiceCredentialsModule } from './service-credentials/service-credentials.module';
 import { StaffModule } from './staff/staff.module';
 
 /**
@@ -26,7 +27,7 @@ import { StaffModule } from './staff/staff.module';
  * The operator module is imported by the operator listener ONLY, so no route
  * on the published port can reach it, whatever a proxy is told.
  */
-export const API_MODULES: Type[] = [AuthModule, PermissionsModule, RolesModule, StaffModule, JwksModule];
+export const API_MODULES: Type[] = [AuthModule, PermissionsModule, RolesModule, StaffModule, JwksModule, ServiceCredentialsModule];
 export const OPERATOR_MODULES: Type[] = [OperatorModule];
 export const MANAGEMENT_MODULES: Type[] = [HealthModule];
 

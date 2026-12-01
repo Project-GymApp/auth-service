@@ -65,6 +65,9 @@ export class SessionTokens {
       },
       { algorithms: [ALG], issuer: ISSUER },
     );
+    // A service token is never a session (FR-104). It lacks `tenant` anyway;
+    // refusing on token_use too means that does not rest on an accident.
+    if (payload.token_use !== undefined) throw new Error('not a session');
     const c = claimsSchema.parse(payload);
     return { tenantId: c.tenant, userId: c.sub, staffId: c.staff, perms: c.perms, jti: c.jti, exp: c.exp };
   }

@@ -1,4 +1,4 @@
-import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
+import { type KeyObject, generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -29,11 +29,31 @@ import { waitFor } from './wait';
  */
 export const OPERATOR_CREDENTIAL = 'operator-credential-for-tests-0123456789';
 
+/** The token endpoint as callers name it: every client assertion's `aud` (001 C21). */
+export const TOKEN_ENDPOINT_URL = 'http://auth-service:8083/internal/v1/oauth/token';
+
+/**
+ * A registered calling service, `organization`, whose private key the tests
+ * hold so they can sign client assertions. Generated once: 3072-bit RSA is slow.
+ */
+let client: { id: string; kid: string; privateKey: KeyObject; publicPem: string } | undefined;
+export function testClient() {
+  if (!client) {
+    const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 3072 });
+    client = { id: 'organization', kid: 'k1', privateKey, publicPem: publicKey.export({ type: 'spki', format: 'pem' }).toString() };
+  }
+  return client;
+}
+
 export function testEnv(over: Record<string, string> = {}): NodeJS.ProcessEnv {
   const dir = mkdtempSync(join(tmpdir(), 'auth-keys-'));
   const pem = generateKeyPairSync('rsa', { modulusLength: 3072 }).privateKey.export({ type: 'pkcs8', format: 'pem' });
   writeFileSync(join(dir, 'k-1.pem'), pem);
+  const clients = mkdtempSync(join(tmpdir(), 'auth-clients-'));
+  writeFileSync(join(clients, `${testClient().id}.${testClient().kid}.pem`), testClient().publicPem);
   return {
+    AUTH_SERVICE_CLIENTS_DIR: clients,
+    AUTH_TOKEN_ENDPOINT_URL: TOKEN_ENDPOINT_URL,
     DATABASE_URL: 'postgres://auth_app:x@127.0.0.1:1/auth',
     MIGRATION_DATABASE_URL: 'postgres://auth_owner:x@127.0.0.1:1/auth',
     BROKER_URL: 'amqp://virtue:virtue@127.0.0.1:1',
@@ -116,7 +136,12 @@ export class RunningService {
     prepareKeys?.(env.AUTH_SIGNING_KEYS_DIR!);
     const { core, l, w } = await boot(env);
     await waitFor(() => w.broker.isConnected, 10_000, 'broker');
-    return new RunningService(core, l, stubs, await rawClient(ownerUrl()), env);
+    const svc = new RunningService(core, l, stubs, await rawClient(ownerUrl()), env);
+    // People and Organization refuse any caller without a service token this
+    // service signed (001 C21) - so every test proves FR-105 as it goes.
+    // Through svc.w, so a restart's reloaded keys are the ones checked.
+    stubs.publicKey = (kid) => svc.w.keys.publicKey(kid);
+    return svc;
   }
 
   get keysDir(): string {
