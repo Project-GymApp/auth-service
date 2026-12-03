@@ -4,12 +4,12 @@ import type { Client } from 'pg';
 import { ownerUrl, rawClient } from '../support/db';
 
 /**
- * SC-021, research R-013: every permission code Organization, People and Catalog check
+ * SC-021, research R-013: every permission code Organization, People, Catalog and Billing check
  * is in this service's catalog. A code they enforce that the catalog lacks
  * could never be granted, so the operation behind it would be unreachable for
  * everyone - including the owner.
  *
- * The sources are read from ORGANIZATION_REPO, PEOPLE_REPO and CATALOG_REPO (CI checks them
+ * The sources are read from ORGANIZATION_REPO, PEOPLE_REPO, CATALOG_REPO and BILLING_REPO (CI checks them
  * out; locally they default to the sibling folders). A missing repository
  * FAILS this test. It is never skipped: a silent skip is how the check would
  * stop happening.
@@ -18,6 +18,7 @@ const REPOS = {
   organization: process.env.ORGANIZATION_REPO ?? resolve(__dirname, '..', '..', '..', 'organization-service'),
   people: process.env.PEOPLE_REPO ?? resolve(__dirname, '..', '..', '..', 'people-service'),
   catalog: process.env.CATALOG_REPO ?? resolve(__dirname, '..', '..', '..', 'catalog-service'),
+  billing: process.env.BILLING_REPO ?? resolve(__dirname, '..', '..', '..', 'membership-billing-service'),
 };
 
 function find(dir: string, name: string): string[] {
@@ -28,20 +29,21 @@ function find(dir: string, name: string): string[] {
   });
 }
 
-/** A Nest service's `@RequiresPermission('module.action')` codes (007 onward). */
+/** A Nest service's `@RequiresPermission('module.action', ...)` codes (007 onward; 008 accepts any of several). */
 function nestCodesIn(repo: string): string[] {
   const src = join(repo, 'src');
-  if (!existsSync(src)) throw new Error(`${repo} has no src - set CATALOG_REPO to the checkout`);
+  if (!existsSync(src)) throw new Error(`${repo} has no src - set CATALOG_REPO / BILLING_REPO to the checkout`);
   const all = (dir: string): string[] => readdirSync(dir).flatMap((e) => {
     const full = join(dir, e);
     return statSync(full).isDirectory() ? all(full) : e.endsWith('.ts') ? [full] : [];
   });
-  return all(src).flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/RequiresPermission\('([a-z_]+\.[a-z_]+)'\)/g)].map((m) => m[1]));
+  return all(src).flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/RequiresPermission\(([^)]*)\)/g)]
+    .flatMap((m) => [...m[1].matchAll(/'([a-z_]+\.[a-z_]+)'/g)].map((c) => c[1])));
 }
 
 /** The string constants of a Permissions.java - `"module.action"` literals. */
 function codesIn(repo: string): string[] {
-  if (repo === REPOS.catalog) return nestCodesIn(repo);
+  if (repo === REPOS.catalog || repo === REPOS.billing) return nestCodesIn(repo);
   const src = join(repo, 'src', 'main');
   if (!existsSync(src)) throw new Error(`${repo} has no src/main - set ORGANIZATION_REPO / PEOPLE_REPO to the checkouts`);
   const files = find(src, 'Permissions.java');

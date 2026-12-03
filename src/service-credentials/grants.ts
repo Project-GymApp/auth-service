@@ -21,4 +21,8 @@ export const GRANTS: readonly Grant[] = [
     scopes: ['organization:tenant-status', 'organization:tenant-by-slug', 'organization:tenant-identity'], // C7, C7a, C18
   },
   { client: 'organization', audience: 'people', scopes: ['people:staff-active'] }, // C4: owner and branch-manager assignment
+  // Membership & Billing (008 contracts/calls.md): C2 at a sale and on a receipt; C18 on a receipt; C8, C9 at a sale.
+  { client: 'billing', audience: 'people', scopes: ['people:person-summary'] },
+  { client: 'billing', audience: 'organization', scopes: ['organization:tenant-identity'] },
+  { client: 'billing', audience: 'catalog', scopes: ['catalog:purchasable-terms', 'catalog:branch-plans'] },
 ];
