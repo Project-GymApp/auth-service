@@ -84,12 +84,15 @@ pnpm start:dev
 ```
 
 Tests start PostgreSQL and RabbitMQ with Testcontainers. On Windows with Docker Desktop that
-negotiation fails (002's isolation-pattern note), so start the two containers yourself and point
-the tests at them:
+negotiation fails (002's isolation-pattern note), so start PostgreSQL yourself and point the
+tests at it and at a vhost of the platform broker:
 
 ```bash
-TEST_DB_URL=postgres://auth_owner:owner_password@localhost:55434/auth TEST_AMQP_URL=amqp://virtue:virtue@localhost:55673 pnpm test
+TEST_DB_URL=postgres://auth_owner:owner_password@127.0.0.1:55434/auth TEST_AMQP_URL=amqp://virtue:virtue@127.0.0.1:5672/auth-test pnpm test
 ```
+
+Never the broker's default vhost, which the running platform consumes. Virtue SaaS
+`platform/README.md` creates `auth-test`.
 
 The catalog-coverage and delivery-request tests read the Organization, People and Notification
 repositories from `ORGANIZATION_REPO`, `PEOPLE_REPO` and `NOTIFICATION_REPO`. These default to the
