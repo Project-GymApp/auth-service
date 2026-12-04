@@ -510,6 +510,50 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/OAuthError' }
 
+  /internal/v1/tenants/{tenantId}/owner:
+    parameters:
+      - name: tenantId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [internal]
+      operationId: provisionOwnerForSignup
+      security: [{ service: ['auth:owner-provision'] }]
+      description: >
+        C32 (010). The service-token form of provisioning step 4, for self sign-up. Same behaviour,
+        same idempotency on (tenantId, staffId), no secret accepted or returned.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [staffId, email, displayName]
+              additionalProperties: false
+              properties:
+                staffId: { type: string, format: uuid }
+                email: { type: string, minLength: 1 }
+                displayName: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        '200':
+          description: Provisioned. Names no address.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [credentialId, roleId, activationExpiresAt]
+                additionalProperties: false
+                properties:
+                  credentialId: { type: string, format: uuid }
+                  roleId: { type: string, format: uuid }
+                  activationExpiresAt: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+
   /operator/v1/tenants/{tenantId}/owner:
     parameters:
       - name: tenantId
@@ -565,6 +609,11 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: RS256 access token (001 tokens.md). Scopes name the permission code required.
+    service:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: RS256 service token (C21), audience auth, scope named by the operation.
     operator:
       type: apiKey
       in: header

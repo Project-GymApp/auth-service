@@ -97,6 +97,19 @@ const CASES: Record<string, (ctx: Ctx) => Promise<void>> = {
     expect((await svc.provisionOwner(a)).status).toBe(200);
   },
 
+  'put /internal/v1/tenants/{tenantId}/owner': async ({ svc, a, b }) => {
+    // A gym's own session is no service token: refused for either gym, nothing written.
+    for (const g of [a, b]) {
+      const res = await svc.api(`/internal/v1/tenants/${b.tenant.tenantId}/owner`, {
+        method: 'PUT',
+        headers: { authorization: `Bearer ${g.session.accessToken}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ staffId: a.owner.staffId, email: a.owner.email, displayName: 'Ana' }),
+      });
+      expect(res.status).toBe(401);
+    }
+    expect((await svc.provisionOwner(a)).status).toBe(200);
+  },
+
   'get /internal/v1/.well-known/jwks.json': async ({ svc, a, b }) => {
     // Carries no tenant data: the same document whoever asks, with whatever session.
     const as = async (token?: string) =>

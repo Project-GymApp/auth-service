@@ -34,4 +34,20 @@ export const GRANTS: readonly Grant[] = [
     scopes: ['billing:client-memberships', 'billing:expiring-memberships', 'billing:payments', 'billing:enrollments', 'billing:movements'],
   },
   { client: 'reporting', audience: 'audit', scopes: ['audit:activity-read'] },
+  // Platform Subscription (010 contracts/calls.md): the sign-up's five steps, suspension, availability, attach.
+  {
+    client: 'platform-subscription',
+    audience: 'organization',
+    scopes: [
+      'organization:tenant-provision', // C27
+      'organization:tenant-complete', // C28
+      'organization:tenant-suspension', // C29
+      'organization:slug-check', // C30
+      'organization:tenant-status', // C7, on attach
+    ],
+  },
+  { client: 'platform-subscription', audience: 'people', scopes: ['people:owner-create'] }, // C31
+  { client: 'platform-subscription', audience: 'auth', scopes: ['auth:owner-provision'] }, // C32
+  // Organization asks C10 before it completes any gym.
+  { client: 'organization', audience: 'platform-subscription', scopes: ['subscription:entitlements'] },
 ];

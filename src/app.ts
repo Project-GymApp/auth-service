@@ -8,6 +8,7 @@ import { validationPipe } from './common/validation';
 import type { AppConfig } from './config/app-config';
 import { CoreModule, SharedModule } from './core.module';
 import { HealthModule } from './health/health.module';
+import { InternalModule } from './internal/internal.module';
 import { JwksModule } from './jwks/jwks.module';
 import { correlationMiddleware } from './observability/correlation';
 import { OperatorModule } from './operator/operator.module';
@@ -20,14 +21,14 @@ import { StaffModule } from './staff/staff.module';
  * Three listeners (research R-014), each its own Nest application over the
  * one core:
  *
- * - 8083  `/api/v1/**` for the client application, and `/internal/v1/**` (JWKS)
+ * - 8083  `/api/v1/**` for the client application, and `/internal/v1/**` (JWKS, and C32 on a service token)
  * - 9083  `/operator/v1/**` - provisioning step 4, mounted on this port only
  * - 8183  health and metrics
  *
  * The operator module is imported by the operator listener ONLY, so no route
  * on the published port can reach it, whatever a proxy is told.
  */
-export const API_MODULES: Type[] = [AuthModule, PermissionsModule, RolesModule, StaffModule, JwksModule, ServiceCredentialsModule];
+export const API_MODULES: Type[] = [AuthModule, PermissionsModule, RolesModule, StaffModule, JwksModule, ServiceCredentialsModule, InternalModule];
 export const OPERATOR_MODULES: Type[] = [OperatorModule];
 export const MANAGEMENT_MODULES: Type[] = [HealthModule];
 

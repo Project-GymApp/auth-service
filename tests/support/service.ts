@@ -51,6 +51,8 @@ export function testEnv(over: Record<string, string> = {}): NodeJS.ProcessEnv {
   writeFileSync(join(dir, 'k-1.pem'), pem);
   const clients = mkdtempSync(join(tmpdir(), 'auth-clients-'));
   writeFileSync(join(clients, `${testClient().id}.${testClient().kid}.pem`), testClient().publicPem);
+  // The same key also stands in for Platform Subscription (010), which calls C32.
+  writeFileSync(join(clients, `platform-subscription.${testClient().kid}.pem`), testClient().publicPem);
   return {
     AUTH_SERVICE_CLIENTS_DIR: clients,
     AUTH_TOKEN_ENDPOINT_URL: TOKEN_ENDPOINT_URL,
