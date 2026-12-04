@@ -35,7 +35,7 @@ describe('contract: roles, assignments and the catalog', () => {
       const res = await svc.authed(await svc.token(gym, []), '/api/v1/permissions');
       expect(res.status).toBe(200);
       const body = (await expectConforms(res, 'get', '/api/v1/permissions')) as { items: Array<{ code: string }> };
-      expect(body.items).toHaveLength(32); // 27 + Membership & Billing's five (008)
+      expect(body.items).toHaveLength(33); // 27 + Membership & Billing's five (008) + activity.read (009)
     });
 
     it('401 without a session', async () => {

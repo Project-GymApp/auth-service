@@ -19,6 +19,7 @@ const REPOS = {
   people: process.env.PEOPLE_REPO ?? resolve(__dirname, '..', '..', '..', 'people-service'),
   catalog: process.env.CATALOG_REPO ?? resolve(__dirname, '..', '..', '..', 'catalog-service'),
   billing: process.env.BILLING_REPO ?? resolve(__dirname, '..', '..', '..', 'membership-billing-service'),
+  reporting: process.env.REPORTING_REPO ?? resolve(__dirname, '..', '..', '..', 'reporting-service'),
 };
 
 function find(dir: string, name: string): string[] {
@@ -41,8 +42,17 @@ function nestCodesIn(repo: string): string[] {
     .flatMap((m) => [...m[1].matchAll(/'([a-z_]+\.[a-z_]+)'/g)].map((c) => c[1])));
 }
 
+/** Reporting checks codes per figure from one table, `src/security/permissions.ts` (009 R-505). */
+function reportingCodesIn(repo: string): string[] {
+  const file = join(repo, 'src', 'security', 'permissions.ts');
+  if (!existsSync(file)) throw new Error(`${repo} has no src/security/permissions.ts - set REPORTING_REPO to the checkout`);
+  const table = readFileSync(file, 'utf8').split('export const FIGURES')[1]?.split('} as const')[0] ?? '';
+  return [...new Set([...table.matchAll(/'([a-z_]+\.[a-z_]+)'/g)].map((m) => m[1]))];
+}
+
 /** The string constants of a Permissions.java - `"module.action"` literals. */
 function codesIn(repo: string): string[] {
+  if (repo === REPOS.reporting) return reportingCodesIn(repo);
   if (repo === REPOS.catalog || repo === REPOS.billing) return nestCodesIn(repo);
   const src = join(repo, 'src', 'main');
   if (!existsSync(src)) throw new Error(`${repo} has no src/main - set ORGANIZATION_REPO / PEOPLE_REPO to the checkouts`);

@@ -113,7 +113,7 @@ describe('effective permissions', () => {
     const staff = randomUUID();
     await assign(staff, await role([], { protected: true }));
     const all = await catalog.all();
-    expect(all).toHaveLength(32); // 27 + Membership & Billing's five (008)
+    expect(all).toHaveLength(33); // 27 + Membership & Billing's five (008) + activity.read (009)
     await expect(resolve(staff)).resolves.toEqual([...all].sort());
   });
 

@@ -25,4 +25,13 @@ export const GRANTS: readonly Grant[] = [
   { client: 'billing', audience: 'people', scopes: ['people:person-summary'] },
   { client: 'billing', audience: 'organization', scopes: ['organization:tenant-identity'] },
   { client: 'billing', audience: 'catalog', scopes: ['catalog:purchasable-terms', 'catalog:branch-plans'] },
+  // Reporting (009 contracts/sources.md): read-only, every source it composes from.
+  { client: 'reporting', audience: 'people', scopes: ['people:person-summaries', 'people:clients-list'] },
+  { client: 'reporting', audience: 'organization', scopes: ['organization:branches-list'] },
+  {
+    client: 'reporting',
+    audience: 'billing',
+    scopes: ['billing:client-memberships', 'billing:expiring-memberships', 'billing:payments', 'billing:enrollments', 'billing:movements'],
+  },
+  { client: 'reporting', audience: 'audit', scopes: ['audit:activity-read'] },
 ];
