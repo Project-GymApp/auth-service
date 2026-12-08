@@ -19,6 +19,8 @@ export class EffectivePermissionsService {
   constructor(private readonly catalog: CatalogService) {}
 
   async resolve(em: EntityManager, staffId: string): Promise<string[]> {
+    // Hand-written: one statement answers both questions at every sign-in and
+    // renewal, where the ORM would take four round trips.
     const rows = await em.query<{ owner: boolean; codes: string[] }[]>(
       `SELECT EXISTS (
                 SELECT 1 FROM staff_roles sr

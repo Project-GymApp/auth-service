@@ -22,12 +22,7 @@ const named = (re: RegExp, set = outside) => set.filter((f) => re.test(f.text)).
 /** Files allowed to write SQL by hand, each call commented with why. */
 const RAW_SQL: string[] = [
   'health/database-health.indicator.ts',
-  // TODO(011 T077): roles, staff and permissions onto entities.
-  'permissions/catalog.service.ts',
   'permissions/effective-permissions.service.ts',
-  'roles/roles.service.ts',
-  'staff/assignments.service.ts',
-  'staff/authorization.service.ts',
   // TODO(011 T078): sign-in, sessions, recovery and secrets onto entities.
   'recovery/recovery.service.ts',
   'secrets/capabilities.ts',

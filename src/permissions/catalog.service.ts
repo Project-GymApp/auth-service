@@ -1,6 +1,7 @@
 import { Injectable, type OnApplicationBootstrap } from '@nestjs/common';
 import { TenantTransaction } from '../database/tenant-transaction.service';
 import { Logger, errorCode } from '../observability/logging';
+import { Permission } from './entities/permission.entity';
 import type { CatalogEntry } from './interfaces/catalog-entry.interface';
 
 /**
@@ -26,9 +27,9 @@ export class CatalogService implements OnApplicationBootstrap {
 
   async refresh(): Promise<readonly CatalogEntry[]> {
     const rows = await this.db.system((em) =>
-      em.query<CatalogEntry[]>('SELECT id, code, module, name, description FROM permissions ORDER BY code'),
+      em.find(Permission, { select: { id: true, code: true, module: true, name: true, description: true }, order: { code: 'ASC' } }),
     );
-    this.entries = Object.freeze(rows);
+    this.entries = Object.freeze(rows.map(({ id, code, module, name, description }) => ({ id, code, module, name, description })));
     return this.entries;
   }
 
@@ -42,6 +43,12 @@ export class CatalogService implements OnApplicationBootstrap {
 
   async has(code: string): Promise<boolean> {
     return (await this.all()).includes(code);
+  }
+
+  /** The codes of `ids`, in catalog order; ids not in the catalog are skipped. */
+  async codes(ids: Iterable<string>): Promise<string[]> {
+    const wanted = new Set(ids);
+    return (await this.list()).filter((e) => wanted.has(e.id)).map((e) => e.code);
   }
 
   /** The ids of `codes`, or the codes that are not in the catalog. */
