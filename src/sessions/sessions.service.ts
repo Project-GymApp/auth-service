@@ -37,13 +37,14 @@ export function cannotRenew(): ApiError {
 }
 
 /**
- * Revokes every unrevoked refresh token `by` selects. Each row says whether
+ * Revokes every unrevoked refresh token `by` selects - `{}` selects the whole
+ * tenant the transaction is scoped to. Each row says whether
  * it had not yet expired: only those were live sessions, worth a notice.
  * `live` is the database's clock, as everywhere expiry is judged.
  */
 export async function revokeRefreshTokens(
   em: EntityManager,
-  by: { staffId: string } | { tokenHash: Buffer },
+  by: { staffId: string } | { tokenHash: Buffer } | Record<string, never>,
   reason: NonNullable<RefreshTokenRecord['revokedReason']>,
 ): Promise<Array<{ staffId: string; live: boolean }>> {
   const { raw } = await em

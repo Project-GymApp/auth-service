@@ -7,6 +7,7 @@ import { TenantTransaction } from '../database/tenant-transaction.service';
 import { Logger, errorCode } from '../observability/logging';
 import { ClientRegistry } from './client-registry.service';
 import { GRANTS } from './grants';
+import { ClientAssertion } from './entities/client-assertion.entity';
 
 /**
  * OAuth 2.0 client credentials with a private_key_jwt assertion (001 C21,
@@ -116,14 +117,17 @@ export class TokenService {
   /** Records the jti until it expires. False when it was already recorded: a replay. */
   private firstUse(client: string, jti: string, exp: number): Promise<boolean> {
     return this.db.system(async (em) => {
-      await em.query('DELETE FROM client_assertions WHERE expires_at < now()');
-      // RETURNING, because an INSERT's row count does not come back through the EntityManager.
-      const inserted = await em.query<unknown[]>(
-        `INSERT INTO client_assertions (jti, client_id, expires_at) VALUES ($1, $2, to_timestamp($3))
-         ON CONFLICT (jti) DO NOTHING RETURNING 1`,
-        [`${client}:${jti}`, client, exp + CLOCK_SKEW_S],
-      );
-      return inserted.length === 1;
+      await em.createQueryBuilder().delete().from(ClientAssertion).where('expires_at < now()').execute();
+      // A jti already recorded is turned away by the primary key; only a first use returns a row.
+      const { raw } = await em
+        .createQueryBuilder()
+        .insert()
+        .into(ClientAssertion)
+        .values({ jti: `${client}:${jti}`, clientId: client, expiresAt: new Date((exp + CLOCK_SKEW_S) * 1000) })
+        .orIgnore()
+        .returning('jti')
+        .execute();
+      return (raw as unknown[]).length === 1;
     });
   }
 

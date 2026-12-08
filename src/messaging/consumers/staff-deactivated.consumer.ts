@@ -5,6 +5,8 @@ import type { Broker } from '../broker.service';
 import type { Consumed } from '../interfaces/consumed.interface';
 import type { ConsumerOptions } from '../interfaces/consumer-options.interface';
 import type { OutboxService } from '../outbox.service';
+import { revokeRefreshTokens } from '../../sessions/sessions.service';
+import { Credential } from '../../sign-in/entities/credential.entity';
 import { Consumer } from './consumer';
 
 /**
@@ -22,12 +24,7 @@ const payload = z.object({ staffId: z.string().uuid() }).passthrough();
 async function onStaffDeactivated(outbox: OutboxService, em: EntityManager, event: Consumed<z.infer<typeof payload>>): Promise<void> {
   const staffId = event.payload.staffId.toLowerCase();
 
-  const [revoked] = await em.query<[{ live: boolean }[], number]>(
-    `UPDATE refresh_tokens SET revoked_at = now(), revoked_reason = 'STAFF_DEACTIVATED'
-      WHERE staff_id = $1 AND revoked_at IS NULL
-     RETURNING expires_at > now() AS live`,
-    [staffId],
-  );
+  const revoked = await revokeRefreshTokens(em, { staffId }, 'STAFF_DEACTIVATED');
   if (revoked.some((r) => r.live)) {
     await outbox.notice(em, {
       tenantId: event.tenantId,
@@ -37,8 +34,8 @@ async function onStaffDeactivated(outbox: OutboxService, em: EntityManager, even
     });
   }
 
-  const [, destroyed] = await em.query<[unknown[], number]>('DELETE FROM credentials WHERE staff_id = $1', [staffId]);
-  if (destroyed) {
+  const { affected } = await em.delete(Credential, { staffId });
+  if (affected) {
     await outbox.notice(em, {
       tenantId: event.tenantId,
       eventType: 'auth.credential.destroyed',

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import { outboundTraceparent } from '../observability/correlation';
+import { Outbox } from './entities/outbox.entity';
 import type { Notice } from './interfaces/notice.interface';
 
 /**
@@ -28,10 +29,7 @@ export class OutboxService {
       traceparent: outboundTraceparent(),
       payload: notice.payload,
     };
-    await em.query(
-      'INSERT INTO outbox (id, tenant_id, event_type, payload, occurred_at) VALUES ($1, $2, $3, $4, $5)',
-      [eventId, notice.tenantId, notice.eventType, JSON.stringify(envelope), occurredAt],
-    );
+    await em.insert(Outbox, { id: eventId, tenantId: notice.tenantId, eventType: notice.eventType, payload: envelope, occurredAt });
     return eventId;
   }
 }

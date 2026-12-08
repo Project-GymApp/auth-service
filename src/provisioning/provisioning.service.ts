@@ -8,6 +8,8 @@ import { OutboxService } from '../messaging/outbox.service';
 import { ApiError } from '../common/error.filter';
 import type { EmailAddress } from '../common/sensitive';
 import { issueCapability } from '../secrets/capabilities';
+import { Role } from '../roles/entities/role.entity';
+import { StaffRole } from '../staff/entities/staff-role.entity';
 import { CredentialsService } from '../sign-in/credentials.service';
 
 /**
@@ -62,19 +64,13 @@ export class ProvisioningService {
 
       // The arbiter is the one-per-tenant index, so a retry keeps the existing
       // role even if the gym has since renamed it (FR-055).
-      await em.query(
-        `INSERT INTO roles (tenant_id, name, protected) VALUES ($1, $2, true)
-         ON CONFLICT (tenant_id) WHERE protected DO NOTHING`,
-        [req.tenantId, PROTECTED_ROLE_NAME],
-      );
-      const role = await em.query<{ id: string }[]>('SELECT id FROM roles WHERE protected');
-      const roleId = role[0].id;
+      await em.createQueryBuilder().insert().into(Role).values({ tenantId: req.tenantId, name: PROTECTED_ROLE_NAME, protected: true }).orIgnore().execute();
+      const role = await em.findOne(Role, { select: { id: true }, where: { protected: true } });
+      // Nothing went in and there is no protected role: an ordinary role already holds the name.
+      if (!role) throw new Error('protected role name already taken by another role');
+      const roleId = role.id;
 
-      await em.query(
-        `INSERT INTO staff_roles (tenant_id, staff_id, role_id) VALUES ($1, $2, $3)
-         ON CONFLICT (tenant_id, staff_id, role_id) WHERE removed_at IS NULL DO NOTHING`,
-        [req.tenantId, staff.staffId, roleId],
-      );
+      await em.createQueryBuilder().insert().into(StaffRole).values({ tenantId: req.tenantId, staffId: staff.staffId, roleId }).orIgnore().execute();
 
       const { capability, expiresAt } = await issueCapability(
         em,

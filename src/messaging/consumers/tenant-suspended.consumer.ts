@@ -5,6 +5,7 @@ import type { Broker } from '../broker.service';
 import type { Consumed } from '../interfaces/consumed.interface';
 import type { ConsumerOptions } from '../interfaces/consumer-options.interface';
 import type { OutboxService } from '../outbox.service';
+import { revokeRefreshTokens } from '../../sessions/sessions.service';
 import { Consumer } from './consumer';
 
 /**
@@ -18,11 +19,8 @@ import { Consumer } from './consumer';
 const payload = z.object({}).passthrough();
 
 async function onTenantSuspended(outbox: OutboxService, em: EntityManager, event: Consumed<z.infer<typeof payload>>): Promise<void> {
-  const [revoked] = await em.query<[{ live: boolean }[], number]>(
-    `UPDATE refresh_tokens SET revoked_at = now(), revoked_reason = 'TENANT_SUSPENDED'
-      WHERE revoked_at IS NULL
-     RETURNING expires_at > now() AS live`,
-  );
+  // Row-level security scopes `{}` to this tenant.
+  const revoked = await revokeRefreshTokens(em, {}, 'TENANT_SUSPENDED');
   if (revoked.some((r) => r.live)) {
     await outbox.notice(em, {
       tenantId: event.tenantId,

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { EntityManager } from 'typeorm';
 import type { OutboxCipher } from '../crypto/outbox-cipher.service';
 import type { Metrics } from '../observability/metrics';
+import { DeliveryOutbox } from './entities/delivery-outbox.entity';
 import type { DeliveryPayload } from './interfaces/delivery-payload.interface';
 import type { DeliveryRequest } from './interfaces/delivery-request.interface';
 
@@ -37,11 +38,16 @@ export class DeliveryOutboxService {
     const sealed = this.cipher.seal(JSON.stringify(payload), id);
     const notAfter = req.capabilityExpiresAt ?? new Date(Date.now() + this.ceilingHours * 3_600_000);
 
-    await em.query(
-      `INSERT INTO delivery_outbox (id, tenant_id, message_type, ciphertext, iv, auth_tag, not_after, occurred_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, now())`,
-      [id, req.tenantId, req.type, sealed.ciphertext, sealed.iv, sealed.authTag, notAfter],
-    );
+    await em.insert(DeliveryOutbox, {
+      id,
+      tenantId: req.tenantId,
+      messageType: req.type,
+      ciphertext: sealed.ciphertext,
+      iv: sealed.iv,
+      authTag: sealed.authTag,
+      notAfter,
+      occurredAt: () => 'now()',
+    });
     this.metrics.delivery(req.tenantId, req.type, 'written');
     return id;
   }
