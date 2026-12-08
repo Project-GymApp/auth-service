@@ -61,13 +61,13 @@ describe('architecture: nobody sets another person\'s secret', () => {
       .filter((f) => /SET\s+password_hash|password_hash\s*=\s*\$/i.test(readFileSync(f, 'utf8')))
       .map((f) => relative(SRC, f).split(sep).join('/'))
       .sort();
-    expect(writers).toEqual(['auth/change.service.ts', 'auth/redemption.service.ts', 'auth/sign-in.service.ts']);
+    expect(writers).toEqual(['secrets/change.service.ts', 'secrets/redemption.service.ts', 'sign-in/sign-in.service.ts']);
   });
 
   it('each writer picks the credential from the capability, the session, or the verified sign-in - never from the request', () => {
-    const read = (f: string) => readFileSync(join(SRC, 'auth', f), 'utf8');
-    expect(read('redemption.service.ts')).toMatch(/WHERE id = \$1`,\s*\[live\.credentialId/);
-    expect(read('change.service.ts')).toMatch(/WHERE staff_id = \$1 AND user_id = \$2',\s*\[session\.staffId, session\.userId\]/);
-    expect(read('sign-in.service.ts')).toMatch(/password_hash = \$2 WHERE id = \$1', \[t\.credentialId, rehash\]/);
+    const read = (f: string) => readFileSync(join(SRC, f), 'utf8');
+    expect(read('secrets/redemption.service.ts')).toMatch(/WHERE id = \$1`,\s*\[live\.credentialId/);
+    expect(read('secrets/change.service.ts')).toMatch(/WHERE staff_id = \$1 AND user_id = \$2',\s*\[session\.staffId, session\.userId\]/);
+    expect(read('sign-in/sign-in.service.ts')).toMatch(/password_hash = \$2 WHERE id = \$1', \[t\.credentialId, rehash\]/);
   });
 });

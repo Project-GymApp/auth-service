@@ -2,6 +2,8 @@ import { Body, Controller, HttpCode, Post, Req } from '@nestjs/common';
 import { RequiresSession } from '../common/guards/permission.guard';
 import type { AuthenticatedRequest } from '../common/guards/session.guard';
 import { EmailAddress, Secret } from '../common/sensitive';
+import type { TokenResponse } from '../sessions/interfaces/token-response.interface';
+import { toTokenResponse } from '../sessions/token-response';
 import { ChangeService } from './change.service';
 import { ChangeSecretDto } from './dto/change-secret.dto';
 
@@ -20,12 +22,12 @@ export class ChangeController {
   async change(
     @Req() req: AuthenticatedRequest,
     @Body() body: ChangeSecretDto,
-  ): Promise<{ accessToken: string; refreshToken: string; expiresIn: number }> {
+  ): Promise<TokenResponse> {
     const pair = await this.changes.change(req.auth, {
       currentSecret: new Secret(body.currentSecret),
       newSecret: new Secret(body.newSecret),
       email: new EmailAddress(body.email),
     });
-    return { accessToken: pair.accessToken, refreshToken: pair.refreshToken.reveal(), expiresIn: pair.expiresIn };
+    return toTokenResponse(pair);
   }
 }

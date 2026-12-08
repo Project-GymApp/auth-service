@@ -10,7 +10,7 @@
  * count them would be a store of addresses this service must not have.
  *
  * The per-credential limit is the one that protects a person; it is durable,
- * counted from secret_capabilities (recovery.ts).
+ * counted from secret_capabilities (recovery/recovery.service.ts).
  */
 const WINDOW_MS = 3_600_000;
 const SWEEP_AT = 10_000;

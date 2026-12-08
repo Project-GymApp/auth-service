@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import type { INestApplication, INestApplicationContext } from '@nestjs/common';
 import type { Client } from 'pg';
 import { type Listeners, createCore, serve, shutdown } from '../../src/app';
-import { RecoveryService } from '../../src/auth/recovery.service';
+import { RecoveryService } from '../../src/recovery/recovery.service';
 import { OutboxCipher } from '../../src/crypto/outbox-cipher';
 import { SessionTokens } from '../../src/crypto/session-token';
 import { SigningKeys } from '../../src/crypto/signing-keys';

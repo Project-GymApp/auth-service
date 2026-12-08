@@ -10,8 +10,8 @@ import { Metrics } from '../observability/metrics';
 import { Logger, errorCode } from '../observability/logging';
 import { setContextTenant } from '../observability/correlation';
 import type { EmailAddress } from '../common/sensitive';
-import { issueCapability } from './capabilities';
-import { OriginRateLimit } from './origin-rate-limit';
+import { OriginRateLimit } from '../common/origin-rate-limit';
+import { issueCapability } from '../secrets/capabilities';
 
 /**
  * Recovery (FR-013-FR-015, FR-021, research R-008).
@@ -29,13 +29,13 @@ import { OriginRateLimit } from './origin-rate-limit';
  * If the process dies mid-way the request is lost and the person asks again,
  * as they would for any email that did not arrive.
  */
-export interface RecoveryRequest {
+interface RecoveryRequest {
   readonly tenantSlug: string;
   readonly email: EmailAddress;
   readonly origin: string;
 }
 
-export interface RecoveryPolicy {
+interface RecoveryPolicy {
   readonly lifetimeMs: number;
   readonly perCredentialPerHour: number;
 }

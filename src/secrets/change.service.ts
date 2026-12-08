@@ -1,6 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import type { AppConfig } from '../config/app-config';
 import { withTenant } from '../database/db';
 import { PeopleClient } from '../clients/people.client';
 import { OrganizationClient } from '../clients/organization.client';
@@ -11,9 +9,10 @@ import { hashSecret, verifyDummy, verifySecret } from '../crypto/password';
 import { ApiError } from '../common/error.filter';
 import type { Session } from '../common/guards/session.guard';
 import type { EmailAddress, Secret } from '../common/sensitive';
-import { type SecretBounds, checkSecretBounds, secretBounds } from './credentials';
-import { type LockoutPolicy, isLocked, lockoutPolicy, recordFailure } from './lockout';
-import { SessionsService, type TokenPair } from './sessions.service';
+import { SessionsService } from '../sessions/sessions.service';
+import type { TokenPair } from '../sessions/interfaces/token-pair.interface';
+import { CredentialsService } from '../sign-in/credentials.service';
+import { LockoutService } from '../sign-in/lockout.service';
 
 /**
  * Self-service change (FR-018, research R-008, R-015).
@@ -30,7 +29,7 @@ import { SessionsService, type TokenPair } from './sessions.service';
  * It acts only on the session's own subject. No operation sets anyone else's
  * secret (FR-019).
  */
-export interface ChangeRequest {
+interface ChangeRequest {
   readonly currentSecret: Secret;
   readonly newSecret: Secret;
   readonly email: EmailAddress;
@@ -42,22 +41,17 @@ export function cannotChange(): ApiError {
 
 @Injectable()
 export class ChangeService {
-  private readonly lockout: LockoutPolicy;
-  private readonly secretBounds: SecretBounds;
-
   constructor(
     private readonly people: PeopleClient,
     private readonly organization: OrganizationClient,
     private readonly deliveries: DeliveryOutbox,
     private readonly sessions: SessionsService,
-    config: ConfigService<AppConfig, true>,
-  ) {
-    this.lockout = lockoutPolicy(config);
-    this.secretBounds = secretBounds(config);
-  }
+    private readonly credentials: CredentialsService,
+    private readonly lockout: LockoutService,
+  ) {}
 
   async change(session: Session, req: ChangeRequest): Promise<TokenPair> {
-    checkSecretBounds(req.newSecret, this.secretBounds.min, this.secretBounds.max, 'newSecret');
+    this.credentials.checkSecretBounds(req.newSecret, 'newSecret');
     const t = session.tenantId;
 
     const credential = await withTenant(t, async (tx) => {
@@ -67,13 +61,13 @@ export class ChangeService {
       );
       return rows[0];
     });
-    const verifiable = credential?.password_hash && !isLocked(credential.locked_until) ? credential.password_hash : null;
+    const verifiable = credential?.password_hash && !this.lockout.isLocked(credential.locked_until) ? credential.password_hash : null;
     if (!credential || !verifiable) {
       await verifyDummy(req.currentSecret);
       throw cannotChange();
     }
     if (!(await verifySecret(req.currentSecret, verifiable))) {
-      await withTenant(t, (tx) => recordFailure(tx, credential.id, this.lockout));
+      await withTenant(t, (tx) => this.lockout.recordFailure(tx, credential.id));
       throw cannotChange();
     }
 

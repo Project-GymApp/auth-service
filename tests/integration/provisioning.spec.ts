@@ -2,7 +2,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import amqplib, { type Channel, type ChannelModel, type ConsumeMessage } from 'amqplib';
 import { withTenant } from '../../src/database/db';
 import { effectivePermissions } from '../../src/permissions/effective-permissions';
-import { issueCapability } from '../../src/auth/capabilities';
+import { issueCapability } from '../../src/secrets/capabilities';
 import { RunningService } from '../support/service';
 import { waitFor } from '../support/wait';
 

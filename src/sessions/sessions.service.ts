@@ -14,6 +14,7 @@ import { ApiError } from '../common/error.filter';
 import type { RefreshToken } from '../common/sensitive';
 import { CatalogService } from '../permissions/catalog.service';
 import { effectivePermissions } from '../permissions/effective-permissions';
+import type { TokenPair } from './interfaces/token-pair.interface';
 
 /**
  * Sessions: issuance, renewal and sign-out (FR-030-FR-038, research R-007).
@@ -23,13 +24,7 @@ import { effectivePermissions } from '../permissions/effective-permissions';
  * any session exists (R-003). Its 12 hours run from sign-in: a successor
  * inherits its predecessor's expiry, so renewal cannot outlast the shift.
  */
-export interface TokenPair {
-  readonly accessToken: string;
-  readonly refreshToken: RefreshToken;
-  readonly expiresIn: number;
-}
-
-export interface SessionSubject {
+interface SessionSubject {
   readonly tenantId: string;
   readonly userId: string;
   readonly staffId: string;

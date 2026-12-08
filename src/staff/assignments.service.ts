@@ -1,11 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { withTenant, type Tx } from '../database/db';
-import { PeopleClient } from '../clients/people.client';
 import { writeNotice } from '../messaging/outbox';
 import { ApiError } from '../common/error.filter';
 import type { Session } from '../common/guards/session.guard';
 import { CatalogService } from '../permissions/catalog.service';
-import { confirmStaff } from '../auth/credentials';
+import { CredentialsService } from '../sign-in/credentials.service';
 import { protectedRole, unknownPermission, RolesService } from '../roles/roles.service';
 
 /**
@@ -26,9 +25,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 @Injectable()
 export class AssignmentsService {
   constructor(
-    private readonly people: PeopleClient,
     private readonly roles: RolesService,
     private readonly catalog: CatalogService,
+    private readonly credentials: CredentialsService,
   ) {}
 
   async assignRole(session: Session, staffId: string, roleId: string): Promise<void> {
@@ -96,7 +95,7 @@ export class AssignmentsService {
   /** C4 before anything is written. */
   private async confirm(session: Session, staffId: string): Promise<string> {
     if (!UUID.test(staffId)) throw ApiError.notFound();
-    return (await confirmStaff(this.people, session.tenantId, staffId.toLowerCase())).staffId;
+    return (await this.credentials.confirmStaff(session.tenantId, staffId.toLowerCase())).staffId;
   }
 
   private changed(tx: Tx, session: Session, staffId: string): Promise<string> {

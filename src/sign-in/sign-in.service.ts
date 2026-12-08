@@ -1,6 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import type { AppConfig } from '../config/app-config';
 import { withTenant } from '../database/db';
 import { PeopleClient } from '../clients/people.client';
 import { OrganizationClient } from '../clients/organization.client';
@@ -11,8 +9,9 @@ import { Logger } from '../observability/logging';
 import { setContextTenant } from '../observability/correlation';
 import { ApiError } from '../common/error.filter';
 import type { EmailAddress, Secret } from '../common/sensitive';
-import { type LockoutPolicy, isLocked, lockoutPolicy, recordFailure, recordSuccess } from './lockout';
-import { SessionsService, type TokenPair } from './sessions.service';
+import { SessionsService } from '../sessions/sessions.service';
+import type { TokenPair } from '../sessions/interfaces/token-pair.interface';
+import { LockoutService } from './lockout.service';
 
 /**
  * Sign-in (FR-022-FR-030, research R-006).
@@ -32,7 +31,7 @@ import { SessionsService, type TokenPair } from './sessions.service';
  * correlation id and the outcome class - never the password, the stored hash,
  * the address or anything else about the person (US8 AS-8).
  */
-export interface SignInRequest {
+interface SignInRequest {
   readonly tenantSlug: string;
   readonly email: EmailAddress;
   readonly password: Secret;
@@ -55,17 +54,14 @@ interface Target {
 @Injectable()
 export class SignInService {
   private readonly log = new Logger('sign-in');
-  private readonly lockout: LockoutPolicy;
 
   constructor(
     private readonly people: PeopleClient,
     private readonly organization: OrganizationClient,
     private readonly sessions: SessionsService,
+    private readonly lockout: LockoutService,
     private readonly metrics: Metrics,
-    config: ConfigService<AppConfig, true>,
-  ) {
-    this.lockout = lockoutPolicy(config);
-  }
+  ) {}
 
   async signIn(req: SignInRequest): Promise<TokenPair> {
     let tenantId: string | undefined;
@@ -85,7 +81,7 @@ export class SignInService {
     if (!target || !verifiable) return this.refuse(tenantId, reason);
     if (!verified) {
       const t = target;
-      const lockedNow = await withTenant(t.tenantId, (tx) => recordFailure(tx, t.credentialId, this.lockout));
+      const lockedNow = await withTenant(t.tenantId, (tx) => this.lockout.recordFailure(tx, t.credentialId));
       if (lockedNow) this.metrics.lockout(t.tenantId);
       return this.refuse(tenantId, 'wrong_secret');
     }
@@ -94,7 +90,7 @@ export class SignInService {
     const t = target;
     const rehash = needsRehash(verifiable) ? await hashSecret(req.password) : null;
     const pair = await withTenant(t.tenantId, async (tx) => {
-      await recordSuccess(tx, t.credentialId);
+      await this.lockout.recordSuccess(tx, t.credentialId);
       if (rehash) await tx.query('UPDATE credentials SET password_hash = $2 WHERE id = $1', [t.credentialId, rehash]);
       return this.sessions.issue(tx, { tenantId: t.tenantId, userId: t.userId, staffId: t.staffId });
     });
@@ -131,7 +127,7 @@ export class SignInService {
       staffId,
       credentialId: credential.id,
       hash: credential.password_hash,
-      locked: isLocked(credential.locked_until),
+      locked: this.lockout.isLocked(credential.locked_until),
     };
     const reason = !target.hash ? 'not_set' : target.locked ? 'locked' : 'pending';
     return [target, tenant.tenantId, reason];

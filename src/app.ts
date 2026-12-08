@@ -2,7 +2,6 @@ import { type DynamicModule, type INestApplication, type INestApplicationContext
 import { MODULE_METADATA } from '@nestjs/common/constants';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
-import { AuthModule } from './auth/auth.module';
 import { ErrorFilter } from './common/error.filter';
 import { validationPipe } from './common/validation';
 import type { AppConfig } from './config/app-config';
@@ -13,8 +12,12 @@ import { JwksModule } from './jwks/jwks.module';
 import { correlationMiddleware } from './observability/correlation';
 import { OperatorModule } from './operator/operator.module';
 import { PermissionsModule } from './permissions/permissions.module';
+import { RecoveryModule } from './recovery/recovery.module';
 import { RolesModule } from './roles/roles.module';
+import { SecretsModule } from './secrets/secrets.module';
 import { ServiceCredentialsModule } from './service-credentials/service-credentials.module';
+import { SessionsModule } from './sessions/sessions.module';
+import { SignInModule } from './sign-in/sign-in.module';
 import { StaffModule } from './staff/staff.module';
 
 /**
@@ -28,7 +31,7 @@ import { StaffModule } from './staff/staff.module';
  * The operator module is imported by the operator listener ONLY, so no route
  * on the published port can reach it, whatever a proxy is told.
  */
-export const API_MODULES: Type[] = [AuthModule, PermissionsModule, RolesModule, StaffModule, JwksModule, ServiceCredentialsModule, InternalModule];
+export const API_MODULES: Type[] = [SignInModule, SessionsModule, RecoveryModule, SecretsModule, PermissionsModule, RolesModule, StaffModule, JwksModule, ServiceCredentialsModule, InternalModule];
 export const OPERATOR_MODULES: Type[] = [OperatorModule];
 export const MANAGEMENT_MODULES: Type[] = [HealthModule];
 

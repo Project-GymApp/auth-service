@@ -9,14 +9,14 @@ import type { Capability } from '../common/sensitive';
  * credential, so only the newest link ever works. Expiry is `expires_at`,
  * never a write.
  */
-export type Occasion = 'ACTIVATION' | 'RECOVERY';
+type Occasion = 'ACTIVATION' | 'RECOVERY';
 
-export interface Issued {
+interface Issued {
   readonly capability: Capability;
   readonly expiresAt: Date;
 }
 
-export interface LiveCapability {
+interface LiveCapability {
   readonly id: string;
   readonly credentialId: string;
   readonly occasion: Occasion;

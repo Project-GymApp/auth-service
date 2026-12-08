@@ -2,14 +2,13 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AppConfig } from '../config/app-config';
 import { withTenant } from '../database/db';
-import { PeopleClient } from '../clients/people.client';
 import { OrganizationClient } from '../clients/organization.client';
 import { DeliveryOutbox } from '../messaging/delivery-outbox';
 import { writeNotice } from '../messaging/outbox';
 import { ApiError } from '../common/error.filter';
 import type { EmailAddress } from '../common/sensitive';
-import { confirmStaff, ensureCredential } from '../auth/credentials';
-import { issueCapability } from '../auth/capabilities';
+import { issueCapability } from '../secrets/capabilities';
+import { CredentialsService } from '../sign-in/credentials.service';
 
 /**
  * Provisioning step 4 (FR-053, FR-058-FR-061, 001 FR-215).
@@ -43,21 +42,21 @@ export class ProvisioningService {
   private readonly activationTtlMs: number;
 
   constructor(
-    private readonly people: PeopleClient,
     private readonly organization: OrganizationClient,
     private readonly deliveries: DeliveryOutbox,
+    private readonly credentials: CredentialsService,
     config: ConfigService<AppConfig, true>,
   ) {
     this.activationTtlMs = config.get('ACTIVATION_TTL_HOURS', { infer: true }) * 3_600_000;
   }
 
   async provisionOwner(req: OwnerRequest): Promise<Provisioned> {
-    const staff = await confirmStaff(this.people, req.tenantId, req.staffId);
+    const staff = await this.credentials.confirmStaff(req.tenantId, req.staffId);
     const gym = await this.organization.identity(req.tenantId);
     if (!gym) throw ApiError.notFound();
 
     return withTenant(req.tenantId, async (tx) => {
-      const credential = await ensureCredential(tx, staff);
+      const credential = await this.credentials.ensureCredential(tx, staff);
 
       // The arbiter is the one-per-tenant index, so a retry keeps the existing
       // role even if the gym has since renamed it (FR-055).

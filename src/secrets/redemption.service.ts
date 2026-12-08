@@ -1,6 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import type { AppConfig } from '../config/app-config';
 import { withTenant } from '../database/db';
 import { PeopleClient } from '../clients/people.client';
 import { OrganizationClient } from '../clients/organization.client';
@@ -12,7 +10,7 @@ import { setContextTenant } from '../observability/correlation';
 import { ApiError } from '../common/error.filter';
 import { hashSecret } from '../crypto/password';
 import type { Capability, EmailAddress, Secret } from '../common/sensitive';
-import { type SecretBounds, checkSecretBounds, secretBounds } from './credentials';
+import { CredentialsService } from '../sign-in/credentials.service';
 import { findLiveCapability, retireUsed } from './capabilities';
 
 /**
@@ -29,7 +27,7 @@ import { findLiveCapability, retireUsed } from './capabilities';
  * revoke every refresh token, and write the notices and - unless this was
  * activation - the PASSWORD_CHANGED request.
  */
-export interface RedemptionRequest {
+interface RedemptionRequest {
   readonly tenantSlug: string;
   readonly capability: Capability;
   readonly email: EmailAddress;
@@ -42,22 +40,18 @@ export function invalidCapability(): ApiError {
 
 @Injectable()
 export class RedemptionService {
-  private readonly secretBounds: SecretBounds;
-
   constructor(
     private readonly people: PeopleClient,
     private readonly organization: OrganizationClient,
     private readonly deliveries: DeliveryOutbox,
+    private readonly credentials: CredentialsService,
     private readonly metrics: Metrics,
-    config: ConfigService<AppConfig, true>,
-  ) {
-    this.secretBounds = secretBounds(config);
-  }
+  ) {}
 
   async redeem(req: RedemptionRequest): Promise<void> {
     let tenantId: string | undefined;
     try {
-      checkSecretBounds(req.secret, this.secretBounds.min, this.secretBounds.max, 'secret');
+      this.credentials.checkSecretBounds(req.secret, 'secret');
 
       const tenant = await this.organization.bySlug(req.tenantSlug);
       if (!tenant) throw invalidCapability();

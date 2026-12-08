@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { withTenant } from '../../src/database/db';
-import { issueCapability } from '../../src/auth/capabilities';
+import { issueCapability } from '../../src/secrets/capabilities';
 import amqplib from 'amqplib';
 import type { RunningService } from '../support/service';
 import { waitFor } from '../support/wait';
