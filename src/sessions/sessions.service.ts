@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AppConfig } from '../config/app-config';
-import type { EntityManager } from 'typeorm';
+import { type EntityManager, IsNull } from 'typeorm';
 import { TenantTransaction } from '../database/tenant-transaction.service';
 import { SessionTokens } from '../crypto/session-token.service';
 import { newRefreshToken, sha256, splitTenant } from '../crypto/tokens';
@@ -14,6 +14,8 @@ import { setContextTenant } from '../observability/correlation';
 import { ApiError } from '../common/error.filter';
 import type { RefreshToken } from '../common/sensitive';
 import { EffectivePermissionsService } from '../permissions/effective-permissions.service';
+import { Credential } from '../sign-in/entities/credential.entity';
+import { RefreshTokenRecord } from './entities/refresh-token.entity';
 import type { TokenPair } from './interfaces/token-pair.interface';
 
 /**
@@ -32,6 +34,26 @@ interface SessionSubject {
 
 export function cannotRenew(): ApiError {
   return new ApiError(401, 'invalid-refresh-token', 'Session cannot be renewed');
+}
+
+/**
+ * Revokes every unrevoked refresh token `by` selects. Each row says whether
+ * it had not yet expired: only those were live sessions, worth a notice.
+ * `live` is the database's clock, as everywhere expiry is judged.
+ */
+export async function revokeRefreshTokens(
+  em: EntityManager,
+  by: { staffId: string } | { tokenHash: Buffer },
+  reason: NonNullable<RefreshTokenRecord['revokedReason']>,
+): Promise<Array<{ staffId: string; live: boolean }>> {
+  const { raw } = await em
+    .createQueryBuilder()
+    .update(RefreshTokenRecord)
+    .set({ revokedAt: () => 'now()', revokedReason: reason })
+    .where({ ...by, revokedAt: IsNull() })
+    .returning('staff_id AS "staffId", expires_at > now() AS live')
+    .execute();
+  return raw as Array<{ staffId: string; live: boolean }>;
 }
 
 @Injectable()
@@ -63,23 +85,21 @@ export class SessionsService {
   async issue(em: EntityManager, subject: SessionSubject, expiresAt?: Date): Promise<TokenPair> {
     const perms = await this.permissions.resolve(em, subject.staffId);
     const refreshToken = newRefreshToken(subject.tenantId);
-    await em.query(
-      'INSERT INTO refresh_tokens (tenant_id, staff_id, token_hash, expires_at) VALUES ($1, $2, $3, $4)',
-      [
-        subject.tenantId,
-        subject.staffId,
-        sha256(refreshToken),
-        expiresAt ?? new Date(Date.now() + this.lifetimes.refreshHours * 3_600_000),
-      ],
-    );
+    await em.insert(RefreshTokenRecord, {
+      tenantId: subject.tenantId,
+      staffId: subject.staffId,
+      tokenHash: sha256(refreshToken),
+      expiresAt: expiresAt ?? new Date(Date.now() + this.lifetimes.refreshHours * 3_600_000),
+    });
     const accessToken = await this.tokens.issue({ ...subject, perms });
     return { accessToken, refreshToken, expiresIn: this.lifetimes.accessSeconds };
   }
 
   /**
    * Renewal: find, check People and Organization BEFORE rotating - an outage
-   * must not consume the person's token - then rotate with one conditional
-   * UPDATE, so concurrent renewals of one token yield exactly one winner.
+   * must not consume the person's token - then rotate under a row lock, the
+   * token re-checked once the lock is held, so concurrent renewals of one
+   * token yield exactly one winner.
    */
   async renew(token: RefreshToken): Promise<TokenPair> {
     const tenantId = splitTenant(token);
@@ -88,22 +108,23 @@ export class SessionsService {
       setContextTenant(tenantId);
 
       const found = await this.db.run(tenantId, async (em) => {
-        const rows = await em.query<{ id: string; staff_id: string; user_id: string | null }[]>(
-          `SELECT t.id, t.staff_id, c.user_id
-             FROM refresh_tokens t
-             LEFT JOIN credentials c ON c.tenant_id = t.tenant_id AND c.staff_id = t.staff_id
-            WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND t.expires_at > now()`,
-          [sha256(token)],
-        );
-        return rows[0];
+        return em
+          .createQueryBuilder(RefreshTokenRecord, 't')
+          .leftJoin(Credential, 'c', 'c.tenantId = t.tenantId AND c.staffId = t.staffId')
+          .select('t.id', 'id')
+          .addSelect('t.staffId', 'staffId')
+          .addSelect('c.userId', 'userId')
+          .where('t.tokenHash = :hash AND t.revokedAt IS NULL AND t.expiresAt > now()', { hash: sha256(token) })
+          .getRawOne<{ id: string; staffId: string; userId: string | null }>();
       });
       // No credential left means the employee was deactivated.
-      if (!found?.user_id) throw cannotRenew();
+      if (!found?.userId) throw cannotRenew();
+      const userId = found.userId;
 
       let staff, tenant;
       try {
         [staff, tenant] = await Promise.all([
-          this.people.staffActive(tenantId, found.staff_id),
+          this.people.staffActive(tenantId, found.staffId),
           this.organization.status(tenantId),
         ]);
       } catch (err) {
@@ -114,14 +135,15 @@ export class SessionsService {
       if (!staff.found || !staff.active || !tenant?.usable) throw cannotRenew();
 
       const pair = await this.db.run(tenantId, async (em) => {
-        const [rotated, count] = await em.query<[{ expires_at: Date }[], number]>(
-          `UPDATE refresh_tokens SET revoked_at = now(), revoked_reason = 'ROTATED'
-            WHERE id = $1 AND revoked_at IS NULL AND expires_at > now()
-           RETURNING expires_at`,
-          [found.id],
-        );
-        if (count !== 1) throw cannotRenew();
-        return this.issue(em, { tenantId, userId: found.user_id!, staffId: found.staff_id }, rotated[0].expires_at);
+        // A concurrent renewal holding the lock rotates first; this one then finds nothing.
+        const live = await em
+          .createQueryBuilder(RefreshTokenRecord, 't')
+          .where('t.id = :id AND t.revokedAt IS NULL AND t.expiresAt > now()', { id: found.id })
+          .setLock('pessimistic_write')
+          .getOne();
+        if (!live) throw cannotRenew();
+        await em.update(RefreshTokenRecord, { id: live.id }, { revokedAt: () => 'now()', revokedReason: 'ROTATED' });
+        return this.issue(em, { tenantId, userId, staffId: live.staffId }, live.expiresAt);
       });
       this.metrics.outcome(tenantId, 'renewal', 'renewed');
       return pair;
@@ -141,18 +163,13 @@ export class SessionsService {
     if (!tenantId) return;
     setContextTenant(tenantId);
     await this.db.run(tenantId, async (em) => {
-      const [rows] = await em.query<[{ staff_id: string; live: boolean }[], number]>(
-        `UPDATE refresh_tokens SET revoked_at = now(), revoked_reason = 'SIGNED_OUT'
-          WHERE token_hash = $1 AND revoked_at IS NULL
-         RETURNING staff_id, expires_at > now() AS live`,
-        [sha256(token)],
-      );
-      if (rows[0]?.live) {
+      const [revoked] = await revokeRefreshTokens(em, { tokenHash: sha256(token) }, 'SIGNED_OUT');
+      if (revoked?.live) {
         await this.outbox.notice(em, {
           tenantId,
           eventType: 'auth.session.revoked',
-          actorStaffId: rows[0].staff_id,
-          payload: { staffId: rows[0].staff_id, reason: 'SIGNED_OUT' },
+          actorStaffId: revoked.staffId,
+          payload: { staffId: revoked.staffId, reason: 'SIGNED_OUT' },
         });
       }
     });

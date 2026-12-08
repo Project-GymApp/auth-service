@@ -23,15 +23,6 @@ const named = (re: RegExp, set = outside) => set.filter((f) => re.test(f.text)).
 const RAW_SQL: string[] = [
   'health/database-health.indicator.ts',
   'permissions/effective-permissions.service.ts',
-  // TODO(011 T078): sign-in, sessions, recovery and secrets onto entities.
-  'recovery/recovery.service.ts',
-  'secrets/capabilities.ts',
-  'secrets/change.service.ts',
-  'secrets/redemption.service.ts',
-  'sessions/sessions.service.ts',
-  'sign-in/credentials.service.ts',
-  'sign-in/lockout.service.ts',
-  'sign-in/sign-in.service.ts',
   // TODO(011 T079): provisioning, service credentials, consumers and the outboxes onto entities.
   'messaging/consumers/staff-deactivated.consumer.ts',
   'messaging/consumers/tenant-suspended.consumer.ts',

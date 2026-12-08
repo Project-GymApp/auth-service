@@ -12,6 +12,8 @@ import { setContextTenant } from '../observability/correlation';
 import type { EmailAddress } from '../common/sensitive';
 import { OriginRateLimit } from '../common/origin-rate-limit';
 import { issueCapability } from '../secrets/capabilities';
+import { SecretCapability } from '../secrets/entities/secret-capability.entity';
+import { Credential } from '../sign-in/entities/credential.entity';
 
 /**
  * Recovery (FR-013-FR-015, FR-021, research R-008).
@@ -110,11 +112,7 @@ export class RecoveryService implements OnApplicationShutdown {
     const staffId = person.staffId;
 
     const credential = await this.db.run(t, async (em) => {
-      const rows = await em.query<{ id: string }[]>('SELECT id FROM credentials WHERE user_id = $1 AND staff_id = $2', [
-        person.userId,
-        staffId,
-      ]);
-      return rows[0];
+      return em.findOne(Credential, { select: { id: true }, where: { userId: person.userId, staffId } });
     });
     if (!credential) return 'no_credential';
 
@@ -124,13 +122,12 @@ export class RecoveryService implements OnApplicationShutdown {
     return this.db.run(t, async (em) => {
       // The credential row is locked so two concurrent requests cannot both
       // slip under the per-credential rate.
-      await em.query('SELECT 1 FROM credentials WHERE id = $1 FOR UPDATE', [credential.id]);
-      const recent = await em.query<{ n: number }[]>(
-        `SELECT count(*)::int AS n FROM secret_capabilities
-          WHERE credential_id = $1 AND occasion = 'RECOVERY' AND issued_at > now() - interval '1 hour'`,
-        [credential.id],
-      );
-      if (recent[0].n >= this.policy.perCredentialPerHour) return 'rate_limited_credential';
+      await em.findOne(Credential, { select: { id: true }, where: { id: credential.id }, lock: { mode: 'pessimistic_write' } });
+      const recent = await em
+        .createQueryBuilder(SecretCapability, 's')
+        .where("s.credentialId = :id AND s.occasion = 'RECOVERY' AND s.issuedAt > now() - interval '1 hour'", { id: credential.id })
+        .getCount();
+      if (recent >= this.policy.perCredentialPerHour) return 'rate_limited_credential';
 
       const { capability, expiresAt } = await issueCapability(em, t, credential.id, 'RECOVERY', this.policy.lifetimeMs);
       await this.deliveries.write(em, {

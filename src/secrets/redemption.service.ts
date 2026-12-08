@@ -11,6 +11,8 @@ import { ApiError } from '../common/error.filter';
 import { hashSecret } from '../crypto/password';
 import type { Capability, EmailAddress, Secret } from '../common/sensitive';
 import { CredentialsService } from '../sign-in/credentials.service';
+import { revokeRefreshTokens } from '../sessions/sessions.service';
+import { Credential } from '../sign-in/entities/credential.entity';
 import { findLiveCapability, retireUsed } from './capabilities';
 
 /**
@@ -76,22 +78,12 @@ export class RedemptionService {
       await this.db.run(t, async (em) => {
         if (!(await retireUsed(em, live.id))) throw invalidCapability();
 
-        const [, updated] = await em.query<[unknown[], number]>(
-          `UPDATE credentials
-              SET password_hash = $2, password_changed_at = now(), failed_attempts = 0,
-                  locked_until = NULL, updated_at = now()
-            WHERE id = $1`,
-          [live.credentialId, hash],
-        );
+        // A secret set ends the run of failures and any lock with it.
+        const { affected } = await em.update(Credential, { id: live.credentialId }, { passwordHash: hash, passwordChangedAt: () => 'now()', failedAttempts: 0, lockedUntil: null, updatedAt: () => 'now()' });
         // Destroyed between the two transactions: the staff member was deactivated.
-        if (updated !== 1) throw invalidCapability();
+        if (affected !== 1) throw invalidCapability();
 
-        const [revoked] = await em.query<[{ live: boolean }[], number]>(
-          `UPDATE refresh_tokens SET revoked_at = now(), revoked_reason = 'SECRET_SET'
-            WHERE staff_id = $1 AND revoked_at IS NULL
-           RETURNING expires_at > now() AS live`,
-          [live.staffId],
-        );
+        const revoked = await revokeRefreshTokens(em, { staffId: live.staffId }, 'SECRET_SET');
         if (revoked.some((r) => r.live)) {
           await this.outbox.notice(em, {
             tenantId: t,

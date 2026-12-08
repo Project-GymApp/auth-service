@@ -58,7 +58,7 @@ describe('architecture: nobody sets another person\'s secret', () => {
 
   it('a stored hash is written in exactly three places: redemption, change, and rehash at sign-in', () => {
     const writers = files(SRC)
-      .filter((f) => /SET\s+password_hash|password_hash\s*=\s*\$/i.test(readFileSync(f, 'utf8')))
+      .filter((f) => /\bpasswordHash\s*:/.test(readFileSync(f, 'utf8')))
       .map((f) => relative(SRC, f).split(sep).join('/'))
       .sort();
     expect(writers).toEqual(['secrets/change.service.ts', 'secrets/redemption.service.ts', 'sign-in/sign-in.service.ts']);
@@ -66,8 +66,9 @@ describe('architecture: nobody sets another person\'s secret', () => {
 
   it('each writer picks the credential from the capability, the session, or the verified sign-in - never from the request', () => {
     const read = (f: string) => readFileSync(join(SRC, f), 'utf8');
-    expect(read('secrets/redemption.service.ts')).toMatch(/WHERE id = \$1`,\s*\[live\.credentialId/);
-    expect(read('secrets/change.service.ts')).toMatch(/WHERE staff_id = \$1 AND user_id = \$2',\s*\[session\.staffId, session\.userId\]/);
-    expect(read('sign-in/sign-in.service.ts')).toMatch(/password_hash = \$2 WHERE id = \$1', \[t\.credentialId, rehash\]/);
+    expect(read('secrets/redemption.service.ts')).toMatch(/em\.update\(\s*Credential,\s*\{ id: live\.credentialId \},\s*\{\s*passwordHash: hash/);
+    expect(read('secrets/change.service.ts')).toMatch(/where: \{ staffId: session\.staffId, userId: session\.userId \}/);
+    expect(read('secrets/change.service.ts')).toMatch(/em\.update\(\s*Credential,\s*\{ id: credential\.id \},\s*\{\s*passwordHash: hash/);
+    expect(read('sign-in/sign-in.service.ts')).toMatch(/em\.update\(Credential, \{ id: t\.credentialId \}, \{ passwordHash: rehash \}\)/);
   });
 });

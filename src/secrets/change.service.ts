@@ -9,7 +9,8 @@ import { hashSecret, verifyDummy, verifySecret } from '../crypto/password';
 import { ApiError } from '../common/error.filter';
 import type { Session } from '../common/guards/session.guard';
 import type { EmailAddress, Secret } from '../common/sensitive';
-import { SessionsService } from '../sessions/sessions.service';
+import { revokeRefreshTokens, SessionsService } from '../sessions/sessions.service';
+import { Credential } from '../sign-in/entities/credential.entity';
 import type { TokenPair } from '../sessions/interfaces/token-pair.interface';
 import { CredentialsService } from '../sign-in/credentials.service';
 import { LockoutService } from '../sign-in/lockout.service';
@@ -57,13 +58,9 @@ export class ChangeService {
     const t = session.tenantId;
 
     const credential = await this.db.run(t, async (em) => {
-      const rows = await em.query<{ id: string; password_hash: string | null; locked_until: Date | null }[]>(
-        'SELECT id, password_hash, locked_until FROM credentials WHERE staff_id = $1 AND user_id = $2',
-        [session.staffId, session.userId],
-      );
-      return rows[0];
+      return em.findOne(Credential, { where: { staffId: session.staffId, userId: session.userId } });
     });
-    const verifiable = credential?.password_hash && !this.lockout.isLocked(credential.locked_until) ? credential.password_hash : null;
+    const verifiable = credential?.passwordHash && !this.lockout.isLocked(credential.lockedUntil) ? credential.passwordHash : null;
     if (!credential || !verifiable) {
       await verifyDummy(req.currentSecret);
       throw cannotChange();
@@ -80,19 +77,9 @@ export class ChangeService {
 
     const hash = await hashSecret(req.newSecret);
     return this.db.run(t, async (em) => {
-      await em.query(
-        `UPDATE credentials
-            SET password_hash = $2, password_changed_at = now(), failed_attempts = 0,
-                locked_until = NULL, updated_at = now()
-          WHERE id = $1`,
-        [credential.id, hash],
-      );
-      const [revoked] = await em.query<[{ live: boolean }[], number]>(
-        `UPDATE refresh_tokens SET revoked_at = now(), revoked_reason = 'SECRET_SET'
-          WHERE staff_id = $1 AND revoked_at IS NULL
-         RETURNING expires_at > now() AS live`,
-        [session.staffId],
-      );
+      // A secret set ends the run of failures and any lock with it.
+      await em.update(Credential, { id: credential.id }, { passwordHash: hash, passwordChangedAt: () => 'now()', failedAttempts: 0, lockedUntil: null, updatedAt: () => 'now()' });
+      const revoked = await revokeRefreshTokens(em, { staffId: session.staffId }, 'SECRET_SET');
       if (revoked.some((r) => r.live)) {
         await this.outbox.notice(em, {
           tenantId: t,

@@ -5,6 +5,7 @@ import type { EntityManager } from 'typeorm';
 import { PeopleClient } from '../clients/people.client';
 import { ApiError } from '../common/error.filter';
 import type { Secret } from '../common/sensitive';
+import { Credential } from './entities/credential.entity';
 import type { ConfirmedStaff } from './interfaces/confirmed-staff.interface';
 
 /**
@@ -34,20 +35,23 @@ export class CredentialsService {
 
   /** Creates the credential, or keeps the one that exists. One per person per tenant. */
   async ensureCredential(em: EntityManager, staff: ConfirmedStaff): Promise<{ id: string; created: boolean }> {
-    const inserted = await em.query<{ id: string }[]>(
-      `INSERT INTO credentials (tenant_id, user_id, staff_id) VALUES ($1, $2, $3)
-       ON CONFLICT (tenant_id, staff_id) DO NOTHING RETURNING id`,
-      [staff.tenantId, staff.userId, staff.staffId],
-    );
+    const { raw } = await em
+      .createQueryBuilder()
+      .insert()
+      .into(Credential)
+      .values({ tenantId: staff.tenantId, userId: staff.userId, staffId: staff.staffId })
+      .orIgnore()
+      .returning('id')
+      .execute();
+    const inserted = raw as { id: string }[];
     if (inserted.length) return { id: inserted[0].id, created: true };
 
-    const existing = await em.query<{ id: string; user_id: string }[]>(
-      'SELECT id, user_id FROM credentials WHERE staff_id = $1',
-      [staff.staffId],
-    );
+    const existing = await em.findOne(Credential, { where: { staffId: staff.staffId } });
+    // Nothing went in and nothing is held for this employee: the person already has a credential here as someone else.
+    if (!existing) throw new Error('person already holds a credential in this gym');
     // People says this employee is someone else now. Never re-point a credential.
-    if (existing[0]?.user_id !== staff.userId) throw new Error('credential belongs to a different person');
-    return { id: existing[0].id, created: false };
+    if (existing.userId !== staff.userId) throw new Error('credential belongs to a different person');
+    return { id: existing.id, created: false };
   }
 
   /** FR-020: length only, no composition rules (research R-004). Counted in characters, not UTF-16 units. */

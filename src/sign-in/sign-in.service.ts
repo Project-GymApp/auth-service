@@ -11,6 +11,7 @@ import { ApiError } from '../common/error.filter';
 import type { EmailAddress, Secret } from '../common/sensitive';
 import { SessionsService } from '../sessions/sessions.service';
 import type { TokenPair } from '../sessions/interfaces/token-pair.interface';
+import { Credential } from './entities/credential.entity';
 import { LockoutService } from './lockout.service';
 
 /**
@@ -92,7 +93,7 @@ export class SignInService {
     const rehash = needsRehash(verifiable) ? await hashSecret(req.password) : null;
     const pair = await this.db.run(t.tenantId, async (em) => {
       await this.lockout.recordSuccess(em, t.credentialId);
-      if (rehash) await em.query('UPDATE credentials SET password_hash = $2 WHERE id = $1', [t.credentialId, rehash]);
+      if (rehash) await em.update(Credential, { id: t.credentialId }, { passwordHash: rehash });
       return this.sessions.issue(em, { tenantId: t.tenantId, userId: t.userId, staffId: t.staffId });
     });
     this.metrics.outcome(t.tenantId, 'sign_in', 'success');
@@ -113,11 +114,7 @@ export class SignInService {
     const staffId = person.staffId;
 
     const credential = await this.db.run(tenant.tenantId, async (em) => {
-      const rows = await em.query<{ id: string; password_hash: string | null; locked_until: Date | null }[]>(
-        'SELECT id, password_hash, locked_until FROM credentials WHERE user_id = $1 AND staff_id = $2',
-        [person.userId, staffId],
-      );
-      return rows[0];
+      return em.findOne(Credential, { where: { userId: person.userId, staffId } });
     });
     if (!credential) return [undefined, tenant.tenantId, 'no_credential'];
 
@@ -127,8 +124,8 @@ export class SignInService {
       userId: person.userId,
       staffId,
       credentialId: credential.id,
-      hash: credential.password_hash,
-      locked: this.lockout.isLocked(credential.locked_until),
+      hash: credential.passwordHash,
+      locked: this.lockout.isLocked(credential.lockedUntil),
     };
     const reason = !target.hash ? 'not_set' : target.locked ? 'locked' : 'pending';
     return [target, tenant.tenantId, reason];
