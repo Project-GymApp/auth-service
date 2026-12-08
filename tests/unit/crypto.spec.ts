@@ -2,9 +2,9 @@ import { generateKeyPairSync, randomBytes, randomUUID, scryptSync } from 'node:c
 import { SignJWT, UnsecuredJWT } from 'jose';
 import { DUMMY_HASH, hashSecret, needsRehash, verifyDummy, verifySecret } from '../../src/crypto/password';
 import { newCapability, newRefreshToken, sha256, splitTenant } from '../../src/crypto/tokens';
-import { OutboxCipher } from '../../src/crypto/outbox-cipher';
-import { SigningKeys } from '../../src/crypto/signing-keys';
-import { ISSUER, SessionTokens } from '../../src/crypto/session-token';
+import { OutboxCipher } from '../../src/crypto/outbox-cipher.service';
+import { SigningKeys } from '../../src/crypto/signing-keys.service';
+import { ISSUER, SessionTokens } from '../../src/crypto/session-token.service';
 import { RefreshToken, Secret } from '../../src/common/sensitive';
 
 const pem = (bits: number) =>

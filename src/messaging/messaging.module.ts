@@ -2,7 +2,7 @@ import { Inject, Module, type OnApplicationBootstrap, type OnModuleDestroy } fro
 import { ConfigService } from '@nestjs/config';
 import type { AppConfig } from '../config/app-config';
 import { CryptoModule } from '../crypto/crypto.module';
-import { OutboxCipher } from '../crypto/outbox-cipher';
+import { OutboxCipher } from '../crypto/outbox-cipher.service';
 import { Metrics } from '../observability/metrics';
 import { ObservabilityModule } from '../observability/observability.module';
 import { Broker } from './broker';

@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import type { Sealed } from './interfaces/sealed.interface';
 
 /**
  * Encrypts delivery requests at rest (research R-009).
@@ -8,12 +9,6 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
  * backups; ciphertext there is inert without the key. The row id is bound as
  * associated data, so a ciphertext copied onto another row fails to decrypt.
  */
-export interface Sealed {
-  readonly ciphertext: Buffer;
-  readonly iv: Buffer;
-  readonly authTag: Buffer;
-}
-
 export class OutboxCipher {
   private readonly key: Buffer;
 

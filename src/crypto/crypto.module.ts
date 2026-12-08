@@ -1,10 +1,11 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AppConfig } from '../config/app-config';
-import { OutboxCipher } from './outbox-cipher';
-import { OutboundCredentials, ServiceTokens } from './service-tokens';
-import { SessionTokens } from './session-token';
-import { SigningKeys } from './signing-keys';
+import { OutboxCipher } from './outbox-cipher.service';
+import { OutboundCredentials } from './outbound-credentials.service';
+import { ServiceTokens } from './service-tokens.service';
+import { SessionTokens } from './session-token.service';
+import { SigningKeys } from './signing-keys.service';
 
 /**
  * Keys load at construction, so a missing or undersized signing key or a

@@ -1,7 +1,7 @@
 import { createPublicKey, type KeyObject } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { MIN_MODULUS_BITS } from '../crypto/signing-keys';
+import { MIN_MODULUS_BITS } from '../crypto/signing-keys.service';
 
 /**
  * Calling services' PUBLIC keys (001 C21): one `<client-id>.<kid>.pem` file

@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { ProvisioningModule } from '../operator/provisioning.module';
+import { ProvisioningModule } from '../provisioning/provisioning.module';
 import { OwnerAccessController } from './owner-access.controller';
 
 /** Service-token contracts this service provides on the application port (C32). */
@@ -7,4 +7,4 @@ import { OwnerAccessController } from './owner-access.controller';
   imports: [ProvisioningModule],
   controllers: [OwnerAccessController],
 })
-export class InternalModule {}
+export class OwnerAccessModule {}

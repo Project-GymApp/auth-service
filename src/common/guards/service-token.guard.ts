@@ -9,8 +9,8 @@ import {
 import { Reflector } from '@nestjs/core';
 import { type JWTHeaderParameters, jwtVerify } from 'jose';
 import type { Request } from 'express';
-import { ISSUER } from '../../crypto/session-token';
-import { SigningKeys } from '../../crypto/signing-keys';
+import { ISSUER } from '../../crypto/session-token.service';
+import { SigningKeys } from '../../crypto/signing-keys.service';
 import { ApiError } from '../error.filter';
 
 /**

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { asSystem } from '../database/db';
-import { OutboxCipher } from '../crypto/outbox-cipher';
+import { OutboxCipher } from '../crypto/outbox-cipher.service';
 import { Metrics } from '../observability/metrics';
 import { Logger, errorCode } from '../observability/logging';
 import { outboundTraceparent } from '../observability/correlation';

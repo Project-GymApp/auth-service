@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import amqplib, { type Channel, type ChannelModel, type ConsumeMessage } from 'amqplib';
 import type { Client } from 'pg';
 import { closeDatabase, openDatabase, withTenant } from '../../src/database/db';
-import { OutboxCipher } from '../../src/crypto/outbox-cipher';
+import { OutboxCipher } from '../../src/crypto/outbox-cipher.service';
 import { Metrics } from '../../src/observability/metrics';
 import { Broker } from '../../src/messaging/broker';
 import { DeliveryOutbox } from '../../src/messaging/delivery-outbox';

@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { decodeJwt, decodeProtectedHeader, jwtVerify } from 'jose';
 import type { AppConfig } from '../config/app-config';
-import { ServiceTokens } from '../crypto/service-tokens';
+import { ServiceTokens } from '../crypto/service-tokens.service';
 import { asSystem } from '../database/db';
 import { Logger, errorCode } from '../observability/logging';
 import { ClientRegistry } from './client-registry';

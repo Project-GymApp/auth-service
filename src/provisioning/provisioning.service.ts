@@ -24,14 +24,14 @@ import { CredentialsService } from '../sign-in/credentials.service';
  */
 export const PROTECTED_ROLE_NAME = 'Dueño';
 
-export interface OwnerRequest {
+interface OwnerRequest {
   readonly tenantId: string;
   readonly staffId: string;
   readonly email: EmailAddress;
   readonly displayName: string;
 }
 
-export interface Provisioned {
+interface Provisioned {
   readonly credentialId: string;
   readonly roleId: string;
   readonly activationExpiresAt: Date;

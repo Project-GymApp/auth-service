@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { SignJWT, jwtVerify, type JWTHeaderParameters } from 'jose';
 import { z } from 'zod';
-import type { SigningKeys } from './signing-keys';
+import type { SessionClaims } from './interfaces/session-claims.interface';
+import type { VerifiedSession } from './interfaces/verified-session.interface';
+import type { SigningKeys } from './signing-keys.service';
 
 /**
  * Access tokens (001 tokens.md, research R-005). RS256, claims exactly as
@@ -12,18 +14,6 @@ import type { SigningKeys } from './signing-keys';
  */
 export const ISSUER = 'virtue-auth';
 const ALG = 'RS256';
-
-export interface SessionClaims {
-  readonly tenantId: string;
-  readonly userId: string;
-  readonly staffId: string;
-  readonly perms: readonly string[];
-}
-
-export interface VerifiedSession extends SessionClaims {
-  readonly jti: string;
-  readonly exp: number;
-}
 
 const claimsSchema = z.object({
   iss: z.literal(ISSUER),

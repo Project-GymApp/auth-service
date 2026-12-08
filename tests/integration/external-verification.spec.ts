@@ -1,7 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { SessionTokens } from '../../src/crypto/session-token';
+import { SessionTokens } from '../../src/crypto/session-token.service';
 import { RunningService, urlOf } from '../support/service';
 
 /**

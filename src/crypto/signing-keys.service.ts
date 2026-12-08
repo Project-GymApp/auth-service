@@ -2,6 +2,7 @@ import { createPrivateKey, createPublicKey, type KeyObject } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { exportJWK, type JWK } from 'jose';
+import type { SigningKey } from './interfaces/signing-key.interface';
 
 /**
  * Signing keys (research R-005): every `<kid>.pem` in AUTH_SIGNING_KEYS_DIR is
@@ -15,12 +16,6 @@ import { exportJWK, type JWK } from 'jose';
  */
 export const MIN_MODULUS_BITS = 3072;
 const KID = /^[A-Za-z0-9._-]+$/;
-
-export interface SigningKey {
-  readonly kid: string;
-  readonly privateKey: KeyObject;
-  readonly publicKey: KeyObject;
-}
 
 export class SigningKeys {
   private constructor(

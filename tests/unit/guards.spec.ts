@@ -5,8 +5,8 @@ import { Controller, Get, type INestApplication, Module, UseGuards } from '@nest
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { ErrorFilter } from '../../src/common/error.filter';
-import { SessionTokens } from '../../src/crypto/session-token';
-import { SigningKeys } from '../../src/crypto/signing-keys';
+import { SessionTokens } from '../../src/crypto/session-token.service';
+import { SigningKeys } from '../../src/crypto/signing-keys.service';
 import { correlationMiddleware } from '../../src/observability/correlation';
 import { OperatorGuard } from '../../src/common/guards/operator.guard';
 import { PermissionGuard, RequiresPermission } from '../../src/common/guards/permission.guard';

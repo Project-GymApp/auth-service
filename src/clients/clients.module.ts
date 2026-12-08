@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AppConfig } from '../config/app-config';
 import { CryptoModule } from '../crypto/crypto.module';
-import { OutboundCredentials } from '../crypto/service-tokens';
+import { OutboundCredentials } from '../crypto/outbound-credentials.service';
 import { HttpClient } from './http';
 import { OrganizationClient } from './organization.client';
 import { PeopleClient } from './people.client';

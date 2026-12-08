@@ -1,6 +1,6 @@
 import { Controller, Get, Header } from '@nestjs/common';
 import type { JWK } from 'jose';
-import { SigningKeys } from '../crypto/signing-keys';
+import { SigningKeys } from '../crypto/signing-keys.service';
 
 /**
  * C13 - verification material (FR-031, FR-065, research R-005).

@@ -3,8 +3,8 @@ import { ApiError } from '../common/error.filter';
 import { RequiresScope } from '../common/guards/service-token.guard';
 import { EmailAddress } from '../common/sensitive';
 import { UUID } from '../common/validation';
-import { ProvisionOwnerDto } from '../operator/dto/provision-owner.dto';
-import { ProvisioningService } from '../operator/provisioning.service';
+import { ProvisionOwnerDto } from '../provisioning/dto/provision-owner.dto';
+import { ProvisioningService } from '../provisioning/provisioning.service';
 
 /**
  * C32 (010): the service-token form of provisioning step 4, so Platform

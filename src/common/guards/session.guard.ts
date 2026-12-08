@@ -1,6 +1,6 @@
 import { type CanActivate, type ExecutionContext, Injectable } from '@nestjs/common';
 import type { Request } from 'express';
-import { SessionTokens } from '../../crypto/session-token';
+import { SessionTokens } from '../../crypto/session-token.service';
 import { ApiError } from '../error.filter';
 import { setContextTenant } from '../../observability/correlation';
 

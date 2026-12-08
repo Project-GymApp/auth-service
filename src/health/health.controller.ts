@@ -1,7 +1,7 @@
 import { Controller, Get, Header } from '@nestjs/common';
 import { HealthCheck, HealthCheckService, type HealthCheckResult } from '@nestjs/terminus';
 import { Metrics } from '../observability/metrics';
-import { DatabaseHealthIndicator } from './database.health';
+import { DatabaseHealthIndicator } from './database-health.indicator';
 
 /**
  * Health and metrics on the management port, 8183 (research R-014).

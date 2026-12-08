@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Tx } from '../database/db';
-import type { OutboxCipher } from '../crypto/outbox-cipher';
+import type { OutboxCipher } from '../crypto/outbox-cipher.service';
 import type { Metrics } from '../observability/metrics';
 import type { Capability, EmailAddress } from '../common/sensitive';
 

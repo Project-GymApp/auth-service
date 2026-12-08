@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AppConfig } from '../config/app-config';
 import { withTenant, type Tx } from '../database/db';
-import { SessionTokens } from '../crypto/session-token';
+import { SessionTokens } from '../crypto/session-token.service';
 import { newRefreshToken, sha256, splitTenant } from '../crypto/tokens';
 import { PeopleClient } from '../clients/people.client';
 import { OrganizationClient } from '../clients/organization.client';

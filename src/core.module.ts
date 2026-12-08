@@ -1,18 +1,10 @@
-import { type DynamicModule, type INestApplicationContext, Module } from '@nestjs/common';
-import { ConfigModule, ConfigService } from '@nestjs/config';
+import { type DynamicModule, Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
 import { ClientsModule } from './clients/clients.module';
-import { OrganizationClient } from './clients/organization.client';
-import { PeopleClient } from './clients/people.client';
 import { loadConfig } from './config/app-config';
 import { CryptoModule } from './crypto/crypto.module';
-import { OutboxCipher } from './crypto/outbox-cipher';
-import { SessionTokens } from './crypto/session-token';
-import { ServiceTokens } from './crypto/service-tokens';
-import { SigningKeys } from './crypto/signing-keys';
 import { DatabaseModule } from './database/database.module';
-import { DeliveryOutbox } from './messaging/delivery-outbox';
 import { MessagingModule } from './messaging/messaging.module';
-import { Metrics } from './observability/metrics';
 import { ObservabilityModule } from './observability/observability.module';
 
 /**
@@ -40,25 +32,6 @@ export class CoreModule {
         ClientsModule,
         MessagingModule,
       ],
-    };
-  }
-}
-
-/** What feature modules may inject from the core. */
-const SHARED = [ConfigService, Metrics, SigningKeys, SessionTokens, ServiceTokens, OutboxCipher, PeopleClient, OrganizationClient, DeliveryOutbox];
-
-/**
- * The core's instances, handed to a listener's container as values. Global,
- * so feature modules inject them as if they had imported the core.
- */
-@Module({})
-export class SharedModule {
-  static from(core: INestApplicationContext): DynamicModule {
-    return {
-      module: SharedModule,
-      global: true,
-      providers: SHARED.map((token) => ({ provide: token, useValue: core.get(token, { strict: false }) })),
-      exports: SHARED,
     };
   }
 }
