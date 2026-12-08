@@ -1,3 +1,5 @@
+import type { Grant } from './interfaces/grant.interface';
+
 /**
  * 001 C21, *Who may call what* - and only that table. A caller gets a token
  * only for an audience and scopes listed here.
@@ -7,12 +9,6 @@
  * a reviewed change that ships with the contract it serves; a deploy cannot
  * widen it.
  */
-export interface Grant {
-  readonly client: string;
-  readonly audience: string;
-  readonly scopes: readonly string[];
-}
-
 export const GRANTS: readonly Grant[] = [
   { client: 'auth', audience: 'people', scopes: ['people:resolve-login', 'people:staff-active'] }, // C1, C4
   {

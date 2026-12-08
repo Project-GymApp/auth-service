@@ -3,7 +3,7 @@ import { withTenant } from '../database/db';
 import { ApiError } from '../common/error.filter';
 import type { Session } from '../common/guards/session.guard';
 import { CatalogService } from '../permissions/catalog.service';
-import { effectivePermissions } from '../permissions/effective-permissions';
+import { EffectivePermissionsService } from '../permissions/effective-permissions.service';
 
 /**
  * C12 - why an employee can do what they can (FR-064, US10).
@@ -27,14 +27,22 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 @Injectable()
 export class AuthorizationService {
-  constructor(private readonly catalog: CatalogService) {}
+  constructor(
+    private readonly catalog: CatalogService,
+    private readonly permissions: EffectivePermissionsService,
+  ) {}
 
   view(session: Session, staffId: string): Promise<AuthorizationView> {
-    return authorizationView(session, staffId, this.catalog);
+    return authorizationView(session, staffId, this.catalog, this.permissions);
   }
 }
 
-async function authorizationView(session: Session, staffId: string, catalog: CatalogService): Promise<AuthorizationView> {
+async function authorizationView(
+  session: Session,
+  staffId: string,
+  catalog: CatalogService,
+  permissions: EffectivePermissionsService,
+): Promise<AuthorizationView> {
   if (!UUID.test(staffId)) throw ApiError.notFound();
   const staff = staffId.toLowerCase();
   return withTenant(session.tenantId, async (tx) => {
@@ -74,7 +82,7 @@ async function authorizationView(session: Session, staffId: string, catalog: Cat
         permissions: r.protected ? all : r.codes,
       })),
       direct: direct.rows.map((r) => r.code),
-      effective: await effectivePermissions(tx, staff, catalog),
+      effective: await permissions.resolve(tx, staff),
     };
   });
 }

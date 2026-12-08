@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { withTenant, type Tx } from '../database/db';
-import { writeNotice } from '../messaging/outbox';
+import { OutboxService } from '../messaging/outbox.service';
 import { ApiError } from '../common/error.filter';
 import type { Session } from '../common/guards/session.guard';
 import { CatalogService } from '../permissions/catalog.service';
@@ -47,7 +47,10 @@ export function protectedRole(rule: string): ApiError {
 
 @Injectable()
 export class RolesService {
-  constructor(private readonly catalog: CatalogService) {}
+  constructor(
+    private readonly catalog: CatalogService,
+    private readonly outbox: OutboxService,
+  ) {}
 
   async list(session: Session, limit: number, cursor?: string): Promise<{ items: RoleView[]; nextCursor: string | null }> {
     const after = cursor ? Buffer.from(cursor, 'base64url').toString() : null;
@@ -208,7 +211,7 @@ export class RolesService {
   }
 
   private changed(tx: Tx, session: Session, role: RoleRow, change: Change): Promise<string> {
-    return writeNotice(tx, {
+    return this.outbox.notice(tx, {
       tenantId: session.tenantId,
       eventType: 'auth.role.changed',
       actorStaffId: session.staffId,

@@ -4,13 +4,15 @@ import type { Client } from 'pg';
 import { closeDatabase, openDatabase, withTenant } from '../../src/database/db';
 import { OutboxCipher } from '../../src/crypto/outbox-cipher.service';
 import { Metrics } from '../../src/observability/metrics';
-import { Broker } from '../../src/messaging/broker';
-import { DeliveryOutbox } from '../../src/messaging/delivery-outbox';
-import { writeNotice } from '../../src/messaging/outbox';
-import { Relay } from '../../src/messaging/relay';
+import { Broker } from '../../src/messaging/broker.service';
+import { DeliveryOutbox } from '../../src/messaging/delivery-outbox.service';
+import { OutboxService } from '../../src/messaging/outbox.service';
+import { Relay } from '../../src/messaging/relay.service';
 import { Capability, EmailAddress } from '../../src/common/sensitive';
 import { appUrl, ownerUrl, rawClient } from '../support/db';
 import { waitFor } from '../support/wait';
+
+const outbox = new OutboxService();
 
 /**
  * The relay against a real PostgreSQL and RabbitMQ (research R-009, R-010).
@@ -69,7 +71,7 @@ describe('relay', () => {
     for (const staffId of [randomUUID(), randomUUID(), randomUUID()]) {
       ids.push(
         await withTenant(tenant, (tx) =>
-          writeNotice(tx, { tenantId: tenant, eventType: 'auth.credential.created', actorStaffId: null, payload: { staffId } }),
+          outbox.notice(tx, { tenantId: tenant, eventType: 'auth.credential.created', actorStaffId: null, payload: { staffId } }),
         ),
       );
     }
@@ -163,7 +165,7 @@ describe('relay', () => {
   it('with the broker down rows stay, and a later pass drains them', async () => {
     const tenant = randomUUID();
     await withTenant(tenant, async (tx) => {
-      await writeNotice(tx, { tenantId: tenant, eventType: 'auth.session.revoked', actorStaffId: null, payload: { reason: 'x' } });
+      await outbox.notice(tx, { tenantId: tenant, eventType: 'auth.session.revoked', actorStaffId: null, payload: { reason: 'x' } });
       await deliveries.write(tx, {
         tenantId: tenant,
         type: 'PASSWORD_CHANGED',

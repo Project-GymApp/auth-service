@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AppConfig } from '../config/app-config';
-import { ClientRegistry } from './client-registry';
+import { ClientRegistry } from './client-registry.service';
 import { TokenController } from './token.controller';
 import { TokenService } from './token.service';
 

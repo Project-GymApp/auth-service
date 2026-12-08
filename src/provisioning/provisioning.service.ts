@@ -3,8 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import type { AppConfig } from '../config/app-config';
 import { withTenant } from '../database/db';
 import { OrganizationClient } from '../clients/organization.client';
-import { DeliveryOutbox } from '../messaging/delivery-outbox';
-import { writeNotice } from '../messaging/outbox';
+import { DeliveryOutbox } from '../messaging/delivery-outbox.service';
+import { OutboxService } from '../messaging/outbox.service';
 import { ApiError } from '../common/error.filter';
 import type { EmailAddress } from '../common/sensitive';
 import { issueCapability } from '../secrets/capabilities';
@@ -45,6 +45,7 @@ export class ProvisioningService {
     private readonly organization: OrganizationClient,
     private readonly deliveries: DeliveryOutbox,
     private readonly credentials: CredentialsService,
+    private readonly outbox: OutboxService,
     config: ConfigService<AppConfig, true>,
   ) {
     this.activationTtlMs = config.get('ACTIVATION_TTL_HOURS', { infer: true }) * 3_600_000;
@@ -92,7 +93,7 @@ export class ProvisioningService {
       });
 
       if (credential.created) {
-        await writeNotice(tx, {
+        await this.outbox.notice(tx, {
           tenantId: req.tenantId,
           eventType: 'auth.credential.created',
           actorStaffId: null,

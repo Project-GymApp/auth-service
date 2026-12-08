@@ -7,13 +7,12 @@ import { newRefreshToken, sha256, splitTenant } from '../crypto/tokens';
 import { PeopleClient } from '../clients/people.client';
 import { OrganizationClient } from '../clients/organization.client';
 import { DependencyUnavailable } from '../clients/http';
-import { writeNotice } from '../messaging/outbox';
+import { OutboxService } from '../messaging/outbox.service';
 import { Metrics } from '../observability/metrics';
 import { setContextTenant } from '../observability/correlation';
 import { ApiError } from '../common/error.filter';
 import type { RefreshToken } from '../common/sensitive';
-import { CatalogService } from '../permissions/catalog.service';
-import { effectivePermissions } from '../permissions/effective-permissions';
+import { EffectivePermissionsService } from '../permissions/effective-permissions.service';
 import type { TokenPair } from './interfaces/token-pair.interface';
 
 /**
@@ -42,7 +41,8 @@ export class SessionsService {
     private readonly tokens: SessionTokens,
     private readonly people: PeopleClient,
     private readonly organization: OrganizationClient,
-    private readonly catalog: CatalogService,
+    private readonly permissions: EffectivePermissionsService,
+    private readonly outbox: OutboxService,
     private readonly metrics: Metrics,
     config: ConfigService<AppConfig, true>,
   ) {
@@ -59,7 +59,7 @@ export class SessionsService {
    * renewal (FR-052).
    */
   async issue(tx: Tx, subject: SessionSubject, expiresAt?: Date): Promise<TokenPair> {
-    const perms = await effectivePermissions(tx, subject.staffId, this.catalog);
+    const perms = await this.permissions.resolve(tx, subject.staffId);
     const refreshToken = newRefreshToken(subject.tenantId);
     await tx.query(
       'INSERT INTO refresh_tokens (tenant_id, staff_id, token_hash, expires_at) VALUES ($1, $2, $3, $4)',
@@ -146,7 +146,7 @@ export class SessionsService {
         [sha256(token)],
       );
       if (rows[0]?.live) {
-        await writeNotice(tx, {
+        await this.outbox.notice(tx, {
           tenantId,
           eventType: 'auth.session.revoked',
           actorStaffId: rows[0].staff_id,

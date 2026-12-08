@@ -5,7 +5,7 @@ import { withTenant } from '../database/db';
 import { PeopleClient } from '../clients/people.client';
 import { OrganizationClient } from '../clients/organization.client';
 import { DependencyUnavailable } from '../clients/http';
-import { DeliveryOutbox } from '../messaging/delivery-outbox';
+import { DeliveryOutbox } from '../messaging/delivery-outbox.service';
 import { Metrics } from '../observability/metrics';
 import { Logger, errorCode } from '../observability/logging';
 import { setContextTenant } from '../observability/correlation';

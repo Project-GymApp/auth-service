@@ -3,8 +3,8 @@ import { withTenant } from '../database/db';
 import { PeopleClient } from '../clients/people.client';
 import { OrganizationClient } from '../clients/organization.client';
 import { DependencyUnavailable } from '../clients/http';
-import { DeliveryOutbox } from '../messaging/delivery-outbox';
-import { writeNotice } from '../messaging/outbox';
+import { DeliveryOutbox } from '../messaging/delivery-outbox.service';
+import { OutboxService } from '../messaging/outbox.service';
 import { Metrics } from '../observability/metrics';
 import { setContextTenant } from '../observability/correlation';
 import { ApiError } from '../common/error.filter';
@@ -45,6 +45,7 @@ export class RedemptionService {
     private readonly organization: OrganizationClient,
     private readonly deliveries: DeliveryOutbox,
     private readonly credentials: CredentialsService,
+    private readonly outbox: OutboxService,
     private readonly metrics: Metrics,
   ) {}
 
@@ -91,7 +92,7 @@ export class RedemptionService {
           [live.staffId],
         );
         if (revoked.rows.some((r) => r.live)) {
-          await writeNotice(tx, {
+          await this.outbox.notice(tx, {
             tenantId: t,
             eventType: 'auth.session.revoked',
             actorStaffId: live.staffId,
@@ -99,7 +100,7 @@ export class RedemptionService {
           });
         }
 
-        await writeNotice(tx, {
+        await this.outbox.notice(tx, {
           tenantId: t,
           eventType: 'auth.secret.changed',
           actorStaffId: live.staffId,

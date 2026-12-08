@@ -3,8 +3,8 @@ import { withTenant } from '../database/db';
 import { PeopleClient } from '../clients/people.client';
 import { OrganizationClient } from '../clients/organization.client';
 import { DependencyUnavailable } from '../clients/http';
-import { DeliveryOutbox } from '../messaging/delivery-outbox';
-import { writeNotice } from '../messaging/outbox';
+import { DeliveryOutbox } from '../messaging/delivery-outbox.service';
+import { OutboxService } from '../messaging/outbox.service';
 import { hashSecret, verifyDummy, verifySecret } from '../crypto/password';
 import { ApiError } from '../common/error.filter';
 import type { Session } from '../common/guards/session.guard';
@@ -48,6 +48,7 @@ export class ChangeService {
     private readonly sessions: SessionsService,
     private readonly credentials: CredentialsService,
     private readonly lockout: LockoutService,
+    private readonly outbox: OutboxService,
   ) {}
 
   async change(session: Session, req: ChangeRequest): Promise<TokenPair> {
@@ -92,14 +93,14 @@ export class ChangeService {
         [session.staffId],
       );
       if (revoked.rows.some((r) => r.live)) {
-        await writeNotice(tx, {
+        await this.outbox.notice(tx, {
           tenantId: t,
           eventType: 'auth.session.revoked',
           actorStaffId: session.staffId,
           payload: { staffId: session.staffId, reason: 'SECRET_SET' },
         });
       }
-      await writeNotice(tx, {
+      await this.outbox.notice(tx, {
         tenantId: t,
         eventType: 'auth.secret.changed',
         actorStaffId: session.staffId,

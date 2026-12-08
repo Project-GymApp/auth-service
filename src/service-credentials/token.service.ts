@@ -5,7 +5,7 @@ import type { AppConfig } from '../config/app-config';
 import { ServiceTokens } from '../crypto/service-tokens.service';
 import { asSystem } from '../database/db';
 import { Logger, errorCode } from '../observability/logging';
-import { ClientRegistry } from './client-registry';
+import { ClientRegistry } from './client-registry.service';
 import { GRANTS } from './grants';
 
 /**
@@ -27,7 +27,7 @@ export const ASSERTION_TYPE = 'urn:ietf:params:oauth:client-assertion-type:jwt-b
 const MAX_ASSERTION_LIFETIME_S = 60;
 const CLOCK_SKEW_S = 30;
 
-export interface TokenAnswer {
+interface TokenAnswer {
   readonly status: number;
   readonly body: Record<string, unknown>;
 }

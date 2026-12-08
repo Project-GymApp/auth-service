@@ -1,8 +1,10 @@
 import { z } from 'zod';
 import type { Tx } from '../../database/db';
-import { writeNotice } from '../outbox';
-import type { Broker } from '../broker';
-import { Consumer, type Consumed, type ConsumerOptions } from './consumer';
+import type { Broker } from '../broker.service';
+import type { Consumed } from '../interfaces/consumed.interface';
+import type { ConsumerOptions } from '../interfaces/consumer-options.interface';
+import type { OutboxService } from '../outbox.service';
+import { Consumer } from './consumer';
 
 /**
  * `organization.tenant.suspended` (FR-039, FR-040, FR-078, research R-011).
@@ -14,14 +16,14 @@ import { Consumer, type Consumed, type ConsumerOptions } from './consumer';
  */
 const payload = z.object({}).passthrough();
 
-export async function onTenantSuspended(tx: Tx, event: Consumed<z.infer<typeof payload>>): Promise<void> {
+async function onTenantSuspended(outbox: OutboxService, tx: Tx, event: Consumed<z.infer<typeof payload>>): Promise<void> {
   const revoked = await tx.query<{ live: boolean }>(
     `UPDATE refresh_tokens SET revoked_at = now(), revoked_reason = 'TENANT_SUSPENDED'
       WHERE revoked_at IS NULL
      RETURNING expires_at > now() AS live`,
   );
   if (revoked.rows.some((r) => r.live)) {
-    await writeNotice(tx, {
+    await outbox.notice(tx, {
       tenantId: event.tenantId,
       eventType: 'auth.session.revoked',
       actorStaffId: null,
@@ -30,6 +32,6 @@ export async function onTenantSuspended(tx: Tx, event: Consumed<z.infer<typeof p
   }
 }
 
-export function tenantSuspendedConsumer(broker: Broker, options?: ConsumerOptions) {
-  return new Consumer(broker, 'auth.organization.tenant-suspended', payload, onTenantSuspended, options);
+export function tenantSuspendedConsumer(broker: Broker, outbox: OutboxService, options?: ConsumerOptions) {
+  return new Consumer(broker, 'auth.organization.tenant-suspended', payload, (tx, event) => onTenantSuspended(outbox, tx, event), options);
 }

@@ -1,6 +1,7 @@
 import { Injectable, type OnApplicationBootstrap } from '@nestjs/common';
 import { asSystem } from '../database/db';
 import { Logger, errorCode } from '../observability/logging';
+import type { CatalogEntry } from './interfaces/catalog-entry.interface';
 
 /**
  * The permission catalog, read once and cached (research R-013). It changes
@@ -11,14 +12,6 @@ import { Logger, errorCode } from '../observability/logging';
  * Read-only by grant: the application role holds SELECT and nothing else on
  * `permissions`, so no tenant operation can alter it (SC-022).
  */
-export interface CatalogEntry {
-  readonly id: string;
-  readonly code: string;
-  readonly module: string;
-  readonly name: string;
-  readonly description: string;
-}
-
 @Injectable()
 export class CatalogService implements OnApplicationBootstrap {
   private entries?: readonly CatalogEntry[];

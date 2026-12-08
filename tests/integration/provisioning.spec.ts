@@ -1,7 +1,7 @@
 import { randomUUID, createHash } from 'node:crypto';
 import amqplib, { type Channel, type ChannelModel, type ConsumeMessage } from 'amqplib';
 import { withTenant } from '../../src/database/db';
-import { effectivePermissions } from '../../src/permissions/effective-permissions';
+import { EffectivePermissionsService } from '../../src/permissions/effective-permissions.service';
 import { issueCapability } from '../../src/secrets/capabilities';
 import { RunningService } from '../support/service';
 import { waitFor } from '../support/wait';
@@ -55,7 +55,7 @@ describe('provisioning and activation', () => {
     expect(role.rows[0]).toEqual({ name: 'Dueño', protected: true, status: 'ACTIVE' });
     expect(await count('role_permissions WHERE tenant_id = $1', gym.tenant.tenantId)).toBe(0);
 
-    const perms = await withTenant(gym.tenant.tenantId, (tx) => effectivePermissions(tx, gym.owner.staffId!, svc.w.catalog));
+    const perms = await withTenant(gym.tenant.tenantId, (tx) => new EffectivePermissionsService(svc.w.catalog).resolve(tx, gym.owner.staffId!));
     expect(perms).toEqual([...(await svc.w.catalog.all())].sort());
 
     const [request] = await svc.pendingDeliveries(gym.tenant.tenantId);

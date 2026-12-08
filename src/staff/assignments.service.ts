@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { withTenant, type Tx } from '../database/db';
-import { writeNotice } from '../messaging/outbox';
+import { OutboxService } from '../messaging/outbox.service';
 import { ApiError } from '../common/error.filter';
 import type { Session } from '../common/guards/session.guard';
 import { CatalogService } from '../permissions/catalog.service';
@@ -28,6 +28,7 @@ export class AssignmentsService {
     private readonly roles: RolesService,
     private readonly catalog: CatalogService,
     private readonly credentials: CredentialsService,
+    private readonly outbox: OutboxService,
   ) {}
 
   async assignRole(session: Session, staffId: string, roleId: string): Promise<void> {
@@ -99,7 +100,7 @@ export class AssignmentsService {
   }
 
   private changed(tx: Tx, session: Session, staffId: string): Promise<string> {
-    return writeNotice(tx, {
+    return this.outbox.notice(tx, {
       tenantId: session.tenantId,
       eventType: 'auth.staffPermissions.changed',
       actorStaffId: session.staffId,

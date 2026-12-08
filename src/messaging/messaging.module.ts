@@ -5,9 +5,10 @@ import { CryptoModule } from '../crypto/crypto.module';
 import { OutboxCipher } from '../crypto/outbox-cipher.service';
 import { Metrics } from '../observability/metrics';
 import { ObservabilityModule } from '../observability/observability.module';
-import { Broker } from './broker';
-import { DeliveryOutbox } from './delivery-outbox';
-import { Relay } from './relay';
+import { Broker } from './broker.service';
+import { DeliveryOutbox } from './delivery-outbox.service';
+import { OutboxService } from './outbox.service';
+import { Relay } from './relay.service';
 import { staffDeactivatedConsumer } from './consumers/staff-deactivated.consumer';
 import { tenantReactivatedConsumer } from './consumers/tenant-reactivated.consumer';
 import { tenantSuspendedConsumer } from './consumers/tenant-suspended.consumer';
@@ -29,6 +30,7 @@ type Config = ConfigService<AppConfig, true>;
   providers: [
     { provide: Broker, useFactory: (c: Config) => new Broker(c.get('BROKER_URL', { infer: true })), inject: [ConfigService] },
     Relay,
+    OutboxService,
     {
       provide: DeliveryOutbox,
       useFactory: (cipher: OutboxCipher, c: Config, metrics: Metrics) =>
@@ -37,15 +39,15 @@ type Config = ConfigService<AppConfig, true>;
     },
     {
       provide: CONSUMERS,
-      useFactory: (broker: Broker) => [
-        staffDeactivatedConsumer(broker),
-        tenantSuspendedConsumer(broker),
+      useFactory: (broker: Broker, outbox: OutboxService) => [
+        staffDeactivatedConsumer(broker, outbox),
+        tenantSuspendedConsumer(broker, outbox),
         tenantReactivatedConsumer(broker),
       ],
-      inject: [Broker],
+      inject: [Broker, OutboxService],
     },
   ],
-  exports: [Broker, Relay, DeliveryOutbox],
+  exports: [Broker, Relay, DeliveryOutbox, OutboxService],
 })
 export class MessagingModule implements OnApplicationBootstrap, OnModuleDestroy {
   constructor(

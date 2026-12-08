@@ -1,8 +1,10 @@
 import { z } from 'zod';
 import type { Tx } from '../../database/db';
-import { writeNotice } from '../outbox';
-import type { Broker } from '../broker';
-import { Consumer, type Consumed, type ConsumerOptions } from './consumer';
+import type { Broker } from '../broker.service';
+import type { Consumed } from '../interfaces/consumed.interface';
+import type { ConsumerOptions } from '../interfaces/consumer-options.interface';
+import type { OutboxService } from '../outbox.service';
+import { Consumer } from './consumer';
 
 /**
  * `people.staff.deactivated` (FR-006, FR-039, 001 FR-221b, research R-011).
@@ -16,7 +18,7 @@ import { Consumer, type Consumed, type ConsumerOptions } from './consumer';
  */
 const payload = z.object({ staffId: z.string().uuid() }).passthrough();
 
-export async function onStaffDeactivated(tx: Tx, event: Consumed<z.infer<typeof payload>>): Promise<void> {
+async function onStaffDeactivated(outbox: OutboxService, tx: Tx, event: Consumed<z.infer<typeof payload>>): Promise<void> {
   const staffId = event.payload.staffId.toLowerCase();
 
   const revoked = await tx.query<{ live: boolean }>(
@@ -26,7 +28,7 @@ export async function onStaffDeactivated(tx: Tx, event: Consumed<z.infer<typeof 
     [staffId],
   );
   if (revoked.rows.some((r) => r.live)) {
-    await writeNotice(tx, {
+    await outbox.notice(tx, {
       tenantId: event.tenantId,
       eventType: 'auth.session.revoked',
       actorStaffId: null,
@@ -36,7 +38,7 @@ export async function onStaffDeactivated(tx: Tx, event: Consumed<z.infer<typeof 
 
   const destroyed = await tx.query('DELETE FROM credentials WHERE staff_id = $1', [staffId]);
   if (destroyed.rowCount) {
-    await writeNotice(tx, {
+    await outbox.notice(tx, {
       tenantId: event.tenantId,
       eventType: 'auth.credential.destroyed',
       actorStaffId: null,
@@ -45,6 +47,6 @@ export async function onStaffDeactivated(tx: Tx, event: Consumed<z.infer<typeof 
   }
 }
 
-export function staffDeactivatedConsumer(broker: Broker, options?: ConsumerOptions) {
-  return new Consumer(broker, 'auth.people.staff-deactivated', payload, onStaffDeactivated, options);
+export function staffDeactivatedConsumer(broker: Broker, outbox: OutboxService, options?: ConsumerOptions) {
+  return new Consumer(broker, 'auth.people.staff-deactivated', payload, (tx, event) => onStaffDeactivated(outbox, tx, event), options);
 }

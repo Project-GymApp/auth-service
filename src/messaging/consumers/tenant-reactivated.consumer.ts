@@ -1,6 +1,7 @@
 import { z } from 'zod';
-import type { Broker } from '../broker';
-import { Consumer, type ConsumerOptions } from './consumer';
+import type { Broker } from '../broker.service';
+import type { ConsumerOptions } from '../interfaces/consumer-options.interface';
+import { Consumer } from './consumer';
 
 /**
  * `organization.tenant.reactivated` (research R-011): nothing to change.

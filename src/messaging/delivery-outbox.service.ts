@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import type { Tx } from '../database/db';
 import type { OutboxCipher } from '../crypto/outbox-cipher.service';
 import type { Metrics } from '../observability/metrics';
-import type { Capability, EmailAddress } from '../common/sensitive';
+import type { DeliveryPayload } from './interfaces/delivery-payload.interface';
+import type { DeliveryRequest } from './interfaces/delivery-request.interface';
 
 /**
  * Writes a delivery request for Notification into `delivery_outbox`, inside
@@ -13,26 +14,6 @@ import type { Capability, EmailAddress } from '../common/sensitive';
  * dies with the secret it carries - or now + the ceiling for a request with
  * no capability, so an address never waits indefinitely.
  */
-export type MessageType = 'ACTIVATION' | 'PASSWORD_RECOVERY' | 'PASSWORD_CHANGED';
-
-export interface DeliveryRequest {
-  readonly tenantId: string;
-  readonly type: MessageType;
-  readonly to: EmailAddress;
-  readonly variables: Record<string, string>;
-  readonly capability?: Capability;
-  readonly capabilityExpiresAt?: Date;
-}
-
-/** What is sealed, and what the relay publishes as the 005 payload. */
-export interface DeliveryPayload {
-  type: MessageType;
-  to: string;
-  variables: Record<string, string>;
-  capability?: string;
-  capabilityExpiresAt?: string;
-}
-
 export class DeliveryOutbox {
   constructor(
     private readonly cipher: OutboxCipher,

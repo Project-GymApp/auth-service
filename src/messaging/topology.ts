@@ -1,4 +1,5 @@
 import type { Channel } from 'amqplib';
+import type { ConsumedQueue } from './interfaces/consumed-queue.interface';
 
 /**
  * Broker topology (contracts/README.md; 001 events.md, *Routing*).
@@ -16,12 +17,6 @@ export const AUTH_EXCHANGE = 'auth';
 export const NOTIFICATION_EXCHANGE = 'notification';
 export const SEND_ROUTING_KEY = 'message.send';
 export const DEAD_LETTER_EXCHANGE = 'auth.dlx';
-
-export interface ConsumedQueue {
-  readonly queue: string;
-  readonly exchange: string;
-  readonly routingKey: string;
-}
 
 export const CONSUMED: readonly ConsumedQueue[] = [
   { queue: 'auth.people.staff-deactivated', exchange: 'virtue.people', routingKey: 'people.staff.deactivated' },

@@ -1,0 +1,1 @@
+export type MessageType = 'ACTIVATION' | 'PASSWORD_RECOVERY' | 'PASSWORD_CHANGED';

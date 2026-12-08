@@ -33,18 +33,10 @@ const PENDING: string[] = [
   'common/guards/session.guard.ts',
   'common/sensitive.ts',
   'database/db.ts',
-  'messaging/broker.ts',
-  'messaging/consumers/consumer.ts',
-  'messaging/delivery-outbox.ts',
-  'messaging/outbox.ts',
-  'messaging/topology.ts',
   'observability/correlation.ts',
   'observability/logging.ts',
   'observability/metrics.ts',
-  'permissions/catalog.service.ts',
   'roles/roles.service.ts',
-  'service-credentials/grants.ts',
-  'service-credentials/token.service.ts',
   'staff/authorization.service.ts',
 ];
 

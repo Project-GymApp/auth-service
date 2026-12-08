@@ -2,7 +2,10 @@ import { z } from 'zod';
 import { withTenant, type Tx } from '../../database/db';
 import { contextFrom, runWithContext, setContextTenant } from '../../observability/correlation';
 import { Logger, errorCode } from '../../observability/logging';
-import type { Broker, Verdict } from '../broker';
+import type { Broker } from '../broker.service';
+import type { Consumed } from '../interfaces/consumed.interface';
+import type { ConsumerOptions } from '../interfaces/consumer-options.interface';
+import type { Verdict } from '../interfaces/verdict.interface';
 
 /**
  * The consumer base (research R-011, FR-080).
@@ -28,18 +31,6 @@ const envelope = z
     payload: z.record(z.unknown()),
   })
   .passthrough();
-
-export interface Consumed<P> {
-  readonly eventId: string;
-  readonly eventType: string;
-  readonly tenantId: string;
-  readonly payload: P;
-}
-
-export interface ConsumerOptions {
-  readonly attempts: number;
-  readonly retryDelayMs: number;
-}
 
 export class Consumer<S extends z.ZodTypeAny> {
   private readonly log: Logger;

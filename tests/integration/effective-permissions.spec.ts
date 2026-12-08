@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
 import { closeDatabase, openDatabase, withTenant } from '../../src/database/db';
 import { CatalogService } from '../../src/permissions/catalog.service';
-import { effectivePermissions } from '../../src/permissions/effective-permissions';
+import { EffectivePermissionsService } from '../../src/permissions/effective-permissions.service';
 import { appUrl, inTenant, ownerUrl, rawClient } from '../support/db';
 
 /**
@@ -28,7 +28,7 @@ describe('effective permissions', () => {
     tenant = randomUUID();
   });
 
-  const resolve = (staffId: string, t = tenant) => withTenant(t, (tx) => effectivePermissions(tx, staffId, catalog));
+  const resolve = (staffId: string, t = tenant) => withTenant(t, (tx) => new EffectivePermissionsService(catalog).resolve(tx, staffId));
 
   async function role(codes: string[], opts: { protected?: boolean; status?: string; tenantId?: string } = {}) {
     const t = opts.tenantId ?? tenant;

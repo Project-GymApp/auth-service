@@ -1,5 +1,6 @@
 import amqplib, { type Channel, type ChannelModel, type ConfirmChannel } from 'amqplib';
 import { declareTopology } from './topology';
+import type { MessageHandler } from './interfaces/message-handler.interface';
 import { Logger, errorCode } from '../observability/logging';
 
 /**
@@ -17,9 +18,6 @@ import { Logger, errorCode } from '../observability/logging';
  * registered once and re-attached after every reconnect, so a broker outage
  * delays consumption and loses nothing: the messages wait in durable queues.
  */
-export type Verdict = 'ack' | 'dead-letter';
-export type MessageHandler = (content: Buffer) => Promise<Verdict>;
-
 export class Broker {
   private connection?: ChannelModel;
   private channel?: ConfirmChannel;
