@@ -18,9 +18,19 @@ describe('crypto: password hashing (011 R-708)', () => {
 
   it('round-trips and refuses a wrong secret', async () => {
     const stored = await passwords.hash(secret);
+    expect(stored.startsWith('$argon2id$v=19$m=19456,t=2,p=1$')).toBe(true);
     expect(stored).not.toContain(secret.reveal());
     await expect(passwords.verify(secret, stored)).resolves.toBe(true);
     await expect(passwords.verify(new Secret('correct horse battery stapler'), stored)).resolves.toBe(false);
+  });
+
+  it('a 128-character emoji secret round-trips, and changing only its last character is refused', async () => {
+    const chars = [...'🏋️💪🔥🧗'.repeat(40)].slice(0, 128);
+    expect(chars).toHaveLength(128);
+    const long = new Secret(chars.join(''));
+    const stored = await passwords.hash(long);
+    await expect(passwords.verify(long, stored)).resolves.toBe(true);
+    await expect(passwords.verify(new Secret([...chars.slice(0, 127), '🥇'].join('')), stored)).resolves.toBe(false);
   });
 
   it('refuses a malformed stored value without throwing', async () => {
