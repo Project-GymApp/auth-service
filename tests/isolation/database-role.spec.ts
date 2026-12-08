@@ -26,7 +26,7 @@ describe('isolation: the application role', () => {
 
   async function tables(): Promise<string[]> {
     const { rows } = await owner.query<{ tablename: string }>(
-      "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'schema_migrations'",
+      "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'migrations'",
     );
     return rows.map((r) => r.tablename).sort();
   }

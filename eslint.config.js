@@ -1,22 +1,21 @@
 const tseslint = require('typescript-eslint');
 
 /**
- * The "must never have" list in tasks.md, enforced where it can be rather than
- * left to review. The rest - which db.ts exports may be used outside
- * src/database - is tests/architecture/db-access.spec.ts.
+ * What this service must never have, enforced where it can be. The rest -
+ * how the database is reached - is tests/architecture.
  */
 const FORBIDDEN_IN_SRC = [
   {
     name: 'pg',
-    message: 'Only src/database/ may reach the driver. Everything else goes through withTenant() or asSystem() (research R-002).',
+    message: 'Only src/database/ may reach the driver. Everything else goes through TenantTransaction.',
   },
-  { name: 'typeorm', message: 'No ORM: the transaction boundary must stay a visible line of code (research R-002).' },
-  { name: '@prisma/client', message: 'No ORM (research R-002).' },
-  { name: 'drizzle-orm', message: 'No ORM (research R-002).' },
-  { name: 'ioredis', message: 'No cache (plan, Deliberately not built).' },
-  { name: 'redis', message: 'No cache (plan, Deliberately not built).' },
-  { name: 'bullmq', message: 'No job library (plan, Deliberately not built).' },
-  { name: 'pg-boss', message: 'No job library (plan, Deliberately not built).' },
+  { name: '@nestjs/typeorm', message: 'Repositories come from the unit of work, never injection.' },
+  { name: '@prisma/client', message: 'One ORM: TypeORM.' },
+  { name: 'drizzle-orm', message: 'One ORM: TypeORM.' },
+  { name: 'ioredis', message: 'No cache.' },
+  { name: 'redis', message: 'No cache.' },
+  { name: 'bullmq', message: 'No job library.' },
+  { name: 'pg-boss', message: 'No job library.' },
 ];
 
 module.exports = tseslint.config(

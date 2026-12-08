@@ -35,7 +35,7 @@ function fromNotification<T>(...path: string[]): T {
   return require(file) as T;
 }
 
-const loadValidator = () => fromNotification<Validator>('consumer', 'validate.ts');
+const loadValidator = () => fromNotification<Validator>('delivery', 'validate.ts');
 
 describe('contract: delivery requests, jointly with 005', () => {
   let svc: RunningService;

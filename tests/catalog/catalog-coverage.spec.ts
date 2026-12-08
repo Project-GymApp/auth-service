@@ -42,10 +42,10 @@ function nestCodesIn(repo: string): string[] {
     .flatMap((m) => [...m[1].matchAll(/'([a-z_]+\.[a-z_]+)'/g)].map((c) => c[1])));
 }
 
-/** Reporting checks codes per figure from one table, `src/security/permissions.ts` (009 R-505). */
+/** Reporting checks codes per figure from one table, `src/common/permissions.ts` (009 R-505). */
 function reportingCodesIn(repo: string): string[] {
-  const file = join(repo, 'src', 'security', 'permissions.ts');
-  if (!existsSync(file)) throw new Error(`${repo} has no src/security/permissions.ts - set REPORTING_REPO to the checkout`);
+  const file = join(repo, 'src', 'common', 'permissions.ts');
+  if (!existsSync(file)) throw new Error(`${repo} has no src/common/permissions.ts - set REPORTING_REPO to the checkout`);
   const table = readFileSync(file, 'utf8').split('export const FIGURES')[1]?.split('} as const')[0] ?? '';
   return [...new Set([...table.matchAll(/'([a-z_]+\.[a-z_]+)'/g)].map((m) => m[1]))];
 }
