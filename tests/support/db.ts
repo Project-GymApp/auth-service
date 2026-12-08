@@ -1,5 +1,8 @@
 import { Client } from 'pg';
 import { createHash, randomUUID } from 'node:crypto';
+import { DataSource } from 'typeorm';
+import { dataSourceOptions } from '../../src/database/data-source.options';
+import { TenantTransaction } from '../../src/database/tenant-transaction.service';
 
 /** Password migration 001 gives `auth_app` in tests. Never a real one. */
 export const TEST_APP_PASSWORD = 'app_password_for_tests_only';
@@ -20,6 +23,12 @@ export function ownerUrl(): string {
 
 export function appUrl(): string {
   return process.env.TEST_APP_DB_URL ?? appUrlFrom(ownerUrl());
+}
+
+/** TenantTransaction over the application role, for a test that runs one service class without the app. */
+export async function appTransactions(): Promise<{ db: TenantTransaction; close: () => Promise<void> }> {
+  const dataSource = await new DataSource(dataSourceOptions(appUrl())).initialize();
+  return { db: new TenantTransaction(dataSource), close: () => dataSource.destroy() };
 }
 
 /**

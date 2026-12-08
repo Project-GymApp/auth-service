@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AppConfig } from '../config/app-config';
-import { withTenant } from '../database/db';
+import { TenantTransaction } from '../database/tenant-transaction.service';
 import { OrganizationClient } from '../clients/organization.client';
 import { DeliveryOutbox } from '../messaging/delivery-outbox.service';
 import { OutboxService } from '../messaging/outbox.service';
@@ -42,6 +42,7 @@ export class ProvisioningService {
   private readonly activationTtlMs: number;
 
   constructor(
+    private readonly db: TenantTransaction,
     private readonly organization: OrganizationClient,
     private readonly deliveries: DeliveryOutbox,
     private readonly credentials: CredentialsService,
@@ -56,34 +57,34 @@ export class ProvisioningService {
     const gym = await this.organization.identity(req.tenantId);
     if (!gym) throw ApiError.notFound();
 
-    return withTenant(req.tenantId, async (tx) => {
-      const credential = await this.credentials.ensureCredential(tx, staff);
+    return this.db.run(req.tenantId, async (em) => {
+      const credential = await this.credentials.ensureCredential(em, staff);
 
       // The arbiter is the one-per-tenant index, so a retry keeps the existing
       // role even if the gym has since renamed it (FR-055).
-      await tx.query(
+      await em.query(
         `INSERT INTO roles (tenant_id, name, protected) VALUES ($1, $2, true)
          ON CONFLICT (tenant_id) WHERE protected DO NOTHING`,
         [req.tenantId, PROTECTED_ROLE_NAME],
       );
-      const role = await tx.query<{ id: string }>('SELECT id FROM roles WHERE protected');
-      const roleId = role.rows[0].id;
+      const role = await em.query<{ id: string }[]>('SELECT id FROM roles WHERE protected');
+      const roleId = role[0].id;
 
-      await tx.query(
+      await em.query(
         `INSERT INTO staff_roles (tenant_id, staff_id, role_id) VALUES ($1, $2, $3)
          ON CONFLICT (tenant_id, staff_id, role_id) WHERE removed_at IS NULL DO NOTHING`,
         [req.tenantId, staff.staffId, roleId],
       );
 
       const { capability, expiresAt } = await issueCapability(
-        tx,
+        em,
         req.tenantId,
         credential.id,
         'ACTIVATION',
         this.activationTtlMs,
       );
 
-      await this.deliveries.write(tx, {
+      await this.deliveries.write(em, {
         tenantId: req.tenantId,
         type: 'ACTIVATION',
         to: req.email,
@@ -93,7 +94,7 @@ export class ProvisioningService {
       });
 
       if (credential.created) {
-        await this.outbox.notice(tx, {
+        await this.outbox.notice(em, {
           tenantId: req.tenantId,
           eventType: 'auth.credential.created',
           actorStaffId: null,

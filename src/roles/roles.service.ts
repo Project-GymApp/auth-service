@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { withTenant, type Tx } from '../database/db';
+import type { EntityManager } from 'typeorm';
+import { TenantTransaction } from '../database/tenant-transaction.service';
 import { OutboxService } from '../messaging/outbox.service';
 import { ApiError } from '../common/error.filter';
 import type { Session } from '../common/guards/session.guard';
@@ -17,7 +18,7 @@ import { CatalogService } from '../permissions/catalog.service';
  *   catalog - and cannot be recomposed or deactivated. It can be renamed.
  * - Every mutation writes `auth.role.changed`.
  *
- * Everything runs inside withTenant() for the session's gym, so another gym's
+ * Everything runs in a tenant transaction for the session's gym, so another gym's
  * role is simply not found: 404, never 403.
  */
 export interface RoleView {
@@ -48,6 +49,7 @@ export function protectedRole(rule: string): ApiError {
 @Injectable()
 export class RolesService {
   constructor(
+    private readonly db: TenantTransaction,
     private readonly catalog: CatalogService,
     private readonly outbox: OutboxService,
   ) {}
@@ -55,70 +57,70 @@ export class RolesService {
   async list(session: Session, limit: number, cursor?: string): Promise<{ items: RoleView[]; nextCursor: string | null }> {
     const after = cursor ? Buffer.from(cursor, 'base64url').toString() : null;
     if (after !== null && !UUID.test(after)) throw new ApiError(400, 'bad-request', 'Malformed request', undefined, ['cursor']);
-    return withTenant(session.tenantId, async (tx) => {
-      const { rows } = await tx.query<RoleRow>(
+    return this.db.run(session.tenantId, async (em) => {
+      const rows = await em.query<RoleRow[]>(
         `SELECT id, name, description, protected, status FROM roles
           WHERE ($1::uuid IS NULL OR id > $1::uuid) ORDER BY id LIMIT $2`,
         [after, limit + 1],
       );
       const page = rows.slice(0, limit);
-      const items = await Promise.all(page.map((r) => this.view(tx, r)));
+      const items = await Promise.all(page.map((r) => this.view(em, r)));
       const nextCursor = rows.length > limit ? Buffer.from(page[page.length - 1].id).toString('base64url') : null;
       return { items, nextCursor };
     });
   }
 
   async get(session: Session, roleId: string): Promise<RoleView> {
-    return withTenant(session.tenantId, async (tx) => this.view(tx, await this.find(tx, roleId)));
+    return this.db.run(session.tenantId, async (em) => this.view(em, await this.find(em, roleId)));
   }
 
   async create(session: Session, input: { name: string; description?: string | null; permissions: string[] }): Promise<RoleView> {
     const ids = await this.codesToIds(input.permissions);
-    return withTenant(session.tenantId, async (tx) => {
-      const { rows } = await this.uniqueName(() =>
-        tx.query<RoleRow>(
+    return this.db.run(session.tenantId, async (em) => {
+      const rows = await this.uniqueName(() =>
+        em.query<RoleRow[]>(
           `INSERT INTO roles (tenant_id, name, description) VALUES ($1, $2, $3)
            RETURNING id, name, description, protected, status`,
           [session.tenantId, input.name, input.description ?? null],
         ),
       );
       for (const id of ids) {
-        await tx.query('INSERT INTO role_permissions (tenant_id, role_id, permission_id) VALUES ($1, $2, $3)', [
+        await em.query('INSERT INTO role_permissions (tenant_id, role_id, permission_id) VALUES ($1, $2, $3)', [
           session.tenantId,
           rows[0].id,
           id,
         ]);
       }
-      await this.changed(tx, session, rows[0], 'CREATED');
-      return this.view(tx, rows[0]);
+      await this.changed(em, session, rows[0], 'CREATED');
+      return this.view(em, rows[0]);
     });
   }
 
   /** Rename and/or describe. Allowed on the protected role (FR-055). */
   async update(session: Session, roleId: string, input: { name?: string; description?: string | null }): Promise<RoleView> {
-    return withTenant(session.tenantId, async (tx) => {
-      const role = await this.find(tx, roleId, true);
+    return this.db.run(session.tenantId, async (em) => {
+      const role = await this.find(em, roleId, true);
       const name = input.name ?? role.name;
       const description = input.description === undefined ? role.description : input.description;
-      const { rows } = await this.uniqueName(() =>
-        tx.query<RoleRow>(
+      const [rows] = await this.uniqueName(() =>
+        em.query<[RoleRow[], number]>(
           `UPDATE roles SET name = $2, description = $3, updated_at = now() WHERE id = $1
            RETURNING id, name, description, protected, status`,
           [roleId, name, description],
         ),
       );
-      if (name !== role.name) await this.changed(tx, session, rows[0], 'RENAMED');
-      return this.view(tx, rows[0]);
+      if (name !== role.name) await this.changed(em, session, rows[0], 'RENAMED');
+      return this.view(em, rows[0]);
     });
   }
 
   async recompose(session: Session, roleId: string, codes: string[]): Promise<RoleView> {
     const wanted = await this.codesToIds(codes);
-    return withTenant(session.tenantId, async (tx) => {
-      const role = await this.find(tx, roleId, true);
+    return this.db.run(session.tenantId, async (em) => {
+      const role = await this.find(em, roleId, true);
       if (role.protected) throw protectedRole('Its composition is the whole catalog and cannot be changed (FR-054).');
 
-      const { rows } = await tx.query<{ permission_id: string }>(
+      const rows = await em.query<{ permission_id: string }[]>(
         'SELECT permission_id FROM role_permissions WHERE role_id = $1 AND removed_at IS NULL',
         [roleId],
       );
@@ -127,43 +129,43 @@ export class RolesService {
       const additions = [...target].filter((id) => !live.has(id));
       const removals = [...live].filter((id) => !target.has(id));
       for (const id of additions) {
-        await tx.query('INSERT INTO role_permissions (tenant_id, role_id, permission_id) VALUES ($1, $2, $3)', [
+        await em.query('INSERT INTO role_permissions (tenant_id, role_id, permission_id) VALUES ($1, $2, $3)', [
           session.tenantId,
           roleId,
           id,
         ]);
       }
       if (removals.length) {
-        await tx.query(
+        await em.query(
           `UPDATE role_permissions SET removed_at = now()
             WHERE role_id = $1 AND removed_at IS NULL AND permission_id = ANY($2::uuid[])`,
           [roleId, removals],
         );
       }
-      if (additions.length || removals.length) await this.changed(tx, session, role, 'RECOMPOSED');
-      return this.view(tx, role);
+      if (additions.length || removals.length) await this.changed(em, session, role, 'RECOMPOSED');
+      return this.view(em, role);
     });
   }
 
   async setStatus(session: Session, roleId: string, status: 'ACTIVE' | 'INACTIVE'): Promise<RoleView> {
-    return withTenant(session.tenantId, async (tx) => {
-      const role = await this.find(tx, roleId, true);
+    return this.db.run(session.tenantId, async (em) => {
+      const role = await this.find(em, roleId, true);
       if (role.protected && status === 'INACTIVE') throw protectedRole('It cannot be deactivated (FR-054).');
-      if (role.status === status) return this.view(tx, role);
-      const { rows } = await tx.query<RoleRow>(
+      if (role.status === status) return this.view(em, role);
+      const [rows] = await em.query<[RoleRow[], number]>(
         `UPDATE roles SET status = $2, updated_at = now() WHERE id = $1
          RETURNING id, name, description, protected, status`,
         [roleId, status],
       );
-      await this.changed(tx, session, rows[0], status === 'INACTIVE' ? 'DEACTIVATED' : 'REACTIVATED');
-      return this.view(tx, rows[0]);
+      await this.changed(em, session, rows[0], status === 'INACTIVE' ? 'DEACTIVATED' : 'REACTIVATED');
+      return this.view(em, rows[0]);
     });
   }
 
   /** The role, or 404 - unknown and another gym's alike. `lock` takes the row for update. */
-  async find(tx: Tx, roleId: string, lock = false): Promise<RoleRow> {
+  async find(em: EntityManager, roleId: string, lock = false): Promise<RoleRow> {
     if (!UUID.test(roleId)) throw ApiError.notFound();
-    const { rows } = await tx.query<RoleRow>(
+    const rows = await em.query<RoleRow[]>(
       `SELECT id, name, description, protected, status FROM roles WHERE id = $1${lock ? ' FOR UPDATE' : ''}`,
       [roleId],
     );
@@ -171,12 +173,12 @@ export class RolesService {
     return rows[0];
   }
 
-  async view(tx: Tx, role: RoleRow): Promise<RoleView> {
+  async view(em: EntityManager, role: RoleRow): Promise<RoleView> {
     let permissions: string[];
     if (role.protected) {
       permissions = [...(await this.catalog.all())];
     } else {
-      const { rows } = await tx.query<{ code: string }>(
+      const rows = await em.query<{ code: string }[]>(
         `SELECT p.code FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id
           WHERE rp.role_id = $1 AND rp.removed_at IS NULL ORDER BY p.code`,
         [role.id],
@@ -210,8 +212,8 @@ export class RolesService {
     }
   }
 
-  private changed(tx: Tx, session: Session, role: RoleRow, change: Change): Promise<string> {
-    return this.outbox.notice(tx, {
+  private changed(em: EntityManager, session: Session, role: RoleRow, change: Change): Promise<string> {
+    return this.outbox.notice(em, {
       tenantId: session.tenantId,
       eventType: 'auth.role.changed',
       actorStaffId: session.staffId,

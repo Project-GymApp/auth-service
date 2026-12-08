@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { withTenant } from '../../src/database/db';
 import { issueCapability } from '../../src/secrets/capabilities';
 import amqplib from 'amqplib';
 import type { RunningService } from '../support/service';
@@ -78,9 +77,9 @@ export const SCENARIOS: Partial<Record<SecretsPath, (ctx: SecretsContext) => Pro
       const owner = await svc.activatedOwner();
       touched.push(owner.tenant.tenantId);
       const t = owner.tenant.tenantId;
-      const { capability } = await withTenant(t, async (tx) => {
-        const { rows } = await tx.query<{ id: string }>('SELECT id FROM credentials');
-        return issueCapability(tx, t, rows[0].id, 'RECOVERY', 30 * 60_000);
+      const { capability } = await svc.w.db.run(t, async (em) => {
+        const rows: { id: string }[] = await em.query('SELECT id FROM credentials');
+        return issueCapability(em, t, rows[0].id, 'RECOVERY', 30 * 60_000);
       });
       const secret = `recovered secret ${randomUUID()}`;
       h.watch(owner.owner.email, capability, owner.secret, secret);
@@ -270,9 +269,9 @@ export const SCENARIOS: Partial<Record<SecretsPath, (ctx: SecretsContext) => Pro
       const t = g.tenant.tenantId;
       touched.push(t);
       const { refreshToken } = await svc.session(g, g.secret);
-      const { capability } = await withTenant(t, async (tx) => {
-        const { rows } = await tx.query<{ id: string }>('SELECT id FROM credentials');
-        return issueCapability(tx, t, rows[0].id, 'RECOVERY', 30 * 60_000);
+      const { capability } = await svc.w.db.run(t, async (em) => {
+        const rows: { id: string }[] = await em.query('SELECT id FROM credentials');
+        return issueCapability(em, t, rows[0].id, 'RECOVERY', 30 * 60_000);
       });
       h.watch(g.owner.email, g.secret, refreshToken, capability);
 

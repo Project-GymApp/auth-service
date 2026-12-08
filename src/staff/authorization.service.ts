@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { withTenant } from '../database/db';
+import { TenantTransaction } from '../database/tenant-transaction.service';
 import { ApiError } from '../common/error.filter';
 import type { Session } from '../common/guards/session.guard';
 import { CatalogService } from '../permissions/catalog.service';
@@ -28,16 +28,18 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 @Injectable()
 export class AuthorizationService {
   constructor(
+    private readonly db: TenantTransaction,
     private readonly catalog: CatalogService,
     private readonly permissions: EffectivePermissionsService,
   ) {}
 
   view(session: Session, staffId: string): Promise<AuthorizationView> {
-    return authorizationView(session, staffId, this.catalog, this.permissions);
+    return authorizationView(this.db, session, staffId, this.catalog, this.permissions);
   }
 }
 
 async function authorizationView(
+  db: TenantTransaction,
   session: Session,
   staffId: string,
   catalog: CatalogService,
@@ -45,19 +47,19 @@ async function authorizationView(
 ): Promise<AuthorizationView> {
   if (!UUID.test(staffId)) throw ApiError.notFound();
   const staff = staffId.toLowerCase();
-  return withTenant(session.tenantId, async (tx) => {
-    const known = await tx.query(
+  return db.run(session.tenantId, async (em) => {
+    const known = await em.query<unknown[]>(
       `SELECT 1 FROM credentials WHERE staff_id = $1
        UNION ALL SELECT 1 FROM staff_roles WHERE staff_id = $1
        UNION ALL SELECT 1 FROM staff_permissions WHERE staff_id = $1
        LIMIT 1`,
       [staff],
     );
-    if (!known.rowCount) throw ApiError.notFound();
+    if (!known.length) throw ApiError.notFound();
 
     // Only ACTIVE roles grant anything, so only they are listed: the union of
     // what is shown is exactly `effective`.
-    const roles = await tx.query<{ id: string; name: string; protected: boolean; codes: string[] }>(
+    const roles = await em.query<{ id: string; name: string; protected: boolean; codes: string[] }[]>(
       `SELECT r.id, r.name, r.protected,
               ARRAY(SELECT p.code FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id
                      WHERE rp.role_id = r.id AND rp.removed_at IS NULL ORDER BY p.code) AS codes
@@ -66,7 +68,7 @@ async function authorizationView(
         ORDER BY r.name`,
       [staff],
     );
-    const direct = await tx.query<{ code: string }>(
+    const direct = await em.query<{ code: string }[]>(
       `SELECT p.code FROM staff_permissions sp JOIN permissions p ON p.id = sp.permission_id
         WHERE sp.staff_id = $1 AND sp.removed_at IS NULL ORDER BY p.code`,
       [staff],
@@ -74,15 +76,15 @@ async function authorizationView(
     const all = [...(await catalog.all())];
     return {
       staffId: staff,
-      fromRoles: roles.rows.map((r) => ({
+      fromRoles: roles.map((r) => ({
         roleId: r.id,
         roleName: r.name,
         protected: r.protected,
         // The protected role holds no composition rows; it is the whole catalog (R-012).
         permissions: r.protected ? all : r.codes,
       })),
-      direct: direct.rows.map((r) => r.code),
-      effective: await permissions.resolve(tx, staff),
+      direct: direct.map((r) => r.code),
+      effective: await permissions.resolve(em, staff),
     };
   });
 }

@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
-import { closeDatabase, openDatabase, withTenant } from '../../src/database/db';
+import type { TenantTransaction } from '../../src/database/tenant-transaction.service';
 import { CatalogService } from '../../src/permissions/catalog.service';
 import { EffectivePermissionsService } from '../../src/permissions/effective-permissions.service';
-import { appUrl, inTenant, ownerUrl, rawClient } from '../support/db';
+import { appTransactions, inTenant, ownerUrl, rawClient } from '../support/db';
 
 /**
  * SC-019. Resolution is SQL over row-level-secured tables, so it is tested
@@ -11,24 +11,27 @@ import { appUrl, inTenant, ownerUrl, rawClient } from '../support/db';
  */
 describe('effective permissions', () => {
   let owner: Client;
-  const catalog = new CatalogService();
+  let db: TenantTransaction;
+  let catalog: CatalogService;
+  let close: () => Promise<void>;
   let tenant: string;
 
   beforeAll(async () => {
-    openDatabase(appUrl());
+    ({ db, close } = await appTransactions());
+    catalog = new CatalogService(db);
     owner = await rawClient(ownerUrl());
   });
 
   afterAll(async () => {
     await owner.end();
-    await closeDatabase();
+    await close();
   });
 
   beforeEach(() => {
     tenant = randomUUID();
   });
 
-  const resolve = (staffId: string, t = tenant) => withTenant(t, (tx) => new EffectivePermissionsService(catalog).resolve(tx, staffId));
+  const resolve = (staffId: string, t = tenant) => db.run(t, (em) => new EffectivePermissionsService(catalog).resolve(em, staffId));
 
   async function role(codes: string[], opts: { protected?: boolean; status?: string; tenantId?: string } = {}) {
     const t = opts.tenantId ?? tenant;

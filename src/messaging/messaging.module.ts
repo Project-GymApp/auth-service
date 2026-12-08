@@ -2,6 +2,8 @@ import { Inject, Module, type OnApplicationBootstrap, type OnModuleDestroy } fro
 import { ConfigService } from '@nestjs/config';
 import type { AppConfig } from '../config/app-config';
 import { CryptoModule } from '../crypto/crypto.module';
+import { DatabaseModule } from '../database/database.module';
+import { TenantTransaction } from '../database/tenant-transaction.service';
 import { OutboxCipher } from '../crypto/outbox-cipher.service';
 import { Metrics } from '../observability/metrics';
 import { ObservabilityModule } from '../observability/observability.module';
@@ -26,7 +28,7 @@ export const CONSUMERS = Symbol('CONSUMERS');
 type Config = ConfigService<AppConfig, true>;
 
 @Module({
-  imports: [CryptoModule, ObservabilityModule],
+  imports: [CryptoModule, DatabaseModule, ObservabilityModule],
   providers: [
     { provide: Broker, useFactory: (c: Config) => new Broker(c.get('BROKER_URL', { infer: true })), inject: [ConfigService] },
     Relay,
@@ -39,12 +41,12 @@ type Config = ConfigService<AppConfig, true>;
     },
     {
       provide: CONSUMERS,
-      useFactory: (broker: Broker, outbox: OutboxService) => [
-        staffDeactivatedConsumer(broker, outbox),
-        tenantSuspendedConsumer(broker, outbox),
-        tenantReactivatedConsumer(broker),
+      useFactory: (broker: Broker, db: TenantTransaction, outbox: OutboxService) => [
+        staffDeactivatedConsumer(broker, db, outbox),
+        tenantSuspendedConsumer(broker, db, outbox),
+        tenantReactivatedConsumer(broker, db),
       ],
-      inject: [Broker, OutboxService],
+      inject: [Broker, TenantTransaction, OutboxService],
     },
   ],
   exports: [Broker, Relay, DeliveryOutbox, OutboxService],

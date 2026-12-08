@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AppConfig } from '../config/app-config';
-import { withTenant, type Tx } from '../database/db';
+import type { EntityManager } from 'typeorm';
+import { TenantTransaction } from '../database/tenant-transaction.service';
 import { SessionTokens } from '../crypto/session-token.service';
 import { newRefreshToken, sha256, splitTenant } from '../crypto/tokens';
 import { PeopleClient } from '../clients/people.client';
@@ -38,6 +39,7 @@ export class SessionsService {
   private readonly lifetimes: { accessSeconds: number; refreshHours: number };
 
   constructor(
+    private readonly db: TenantTransaction,
     private readonly tokens: SessionTokens,
     private readonly people: PeopleClient,
     private readonly organization: OrganizationClient,
@@ -58,10 +60,10 @@ export class SessionsService {
    * sign the access token. Permissions are resolved here and only here and at
    * renewal (FR-052).
    */
-  async issue(tx: Tx, subject: SessionSubject, expiresAt?: Date): Promise<TokenPair> {
-    const perms = await this.permissions.resolve(tx, subject.staffId);
+  async issue(em: EntityManager, subject: SessionSubject, expiresAt?: Date): Promise<TokenPair> {
+    const perms = await this.permissions.resolve(em, subject.staffId);
     const refreshToken = newRefreshToken(subject.tenantId);
-    await tx.query(
+    await em.query(
       'INSERT INTO refresh_tokens (tenant_id, staff_id, token_hash, expires_at) VALUES ($1, $2, $3, $4)',
       [
         subject.tenantId,
@@ -85,8 +87,8 @@ export class SessionsService {
       if (!tenantId) throw cannotRenew();
       setContextTenant(tenantId);
 
-      const found = await withTenant(tenantId, async (tx) => {
-        const { rows } = await tx.query<{ id: string; staff_id: string; user_id: string | null }>(
+      const found = await this.db.run(tenantId, async (em) => {
+        const rows = await em.query<{ id: string; staff_id: string; user_id: string | null }[]>(
           `SELECT t.id, t.staff_id, c.user_id
              FROM refresh_tokens t
              LEFT JOIN credentials c ON c.tenant_id = t.tenant_id AND c.staff_id = t.staff_id
@@ -111,15 +113,15 @@ export class SessionsService {
       }
       if (!staff.found || !staff.active || !tenant?.usable) throw cannotRenew();
 
-      const pair = await withTenant(tenantId, async (tx) => {
-        const rotated = await tx.query<{ expires_at: Date }>(
+      const pair = await this.db.run(tenantId, async (em) => {
+        const [rotated, count] = await em.query<[{ expires_at: Date }[], number]>(
           `UPDATE refresh_tokens SET revoked_at = now(), revoked_reason = 'ROTATED'
             WHERE id = $1 AND revoked_at IS NULL AND expires_at > now()
            RETURNING expires_at`,
           [found.id],
         );
-        if (rotated.rowCount !== 1) throw cannotRenew();
-        return this.issue(tx, { tenantId, userId: found.user_id!, staffId: found.staff_id }, rotated.rows[0].expires_at);
+        if (count !== 1) throw cannotRenew();
+        return this.issue(em, { tenantId, userId: found.user_id!, staffId: found.staff_id }, rotated[0].expires_at);
       });
       this.metrics.outcome(tenantId, 'renewal', 'renewed');
       return pair;
@@ -138,15 +140,15 @@ export class SessionsService {
     const tenantId = splitTenant(token);
     if (!tenantId) return;
     setContextTenant(tenantId);
-    await withTenant(tenantId, async (tx) => {
-      const { rows } = await tx.query<{ staff_id: string; live: boolean }>(
+    await this.db.run(tenantId, async (em) => {
+      const [rows] = await em.query<[{ staff_id: string; live: boolean }[], number]>(
         `UPDATE refresh_tokens SET revoked_at = now(), revoked_reason = 'SIGNED_OUT'
           WHERE token_hash = $1 AND revoked_at IS NULL
          RETURNING staff_id, expires_at > now() AS live`,
         [sha256(token)],
       );
       if (rows[0]?.live) {
-        await this.outbox.notice(tx, {
+        await this.outbox.notice(em, {
           tenantId,
           eventType: 'auth.session.revoked',
           actorStaffId: rows[0].staff_id,

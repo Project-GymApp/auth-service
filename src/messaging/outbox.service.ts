@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import type { Tx } from '../database/db';
+import type { EntityManager } from 'typeorm';
 import { outboundTraceparent } from '../observability/correlation';
 import type { Notice } from './interfaces/notice.interface';
 
@@ -14,7 +14,7 @@ import type { Notice } from './interfaces/notice.interface';
  */
 @Injectable()
 export class OutboxService {
-  async notice(tx: Tx, notice: Notice): Promise<string> {
+  async notice(em: EntityManager, notice: Notice): Promise<string> {
     const eventId = randomUUID();
     const occurredAt = new Date();
     const envelope = {
@@ -28,7 +28,7 @@ export class OutboxService {
       traceparent: outboundTraceparent(),
       payload: notice.payload,
     };
-    await tx.query(
+    await em.query(
       'INSERT INTO outbox (id, tenant_id, event_type, payload, occurred_at) VALUES ($1, $2, $3, $4, $5)',
       [eventId, notice.tenantId, notice.eventType, JSON.stringify(envelope), occurredAt],
     );

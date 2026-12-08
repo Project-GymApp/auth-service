@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { withTenant, type Tx } from '../../database/db';
+import type { EntityManager } from 'typeorm';
+import type { TenantTransaction } from '../../database/tenant-transaction.service';
 import { contextFrom, runWithContext, setContextTenant } from '../../observability/correlation';
 import { Logger, errorCode } from '../../observability/logging';
 import type { Broker } from '../broker.service';
@@ -13,7 +14,7 @@ import type { Verdict } from '../interfaces/verdict.interface';
  * - The envelope is parsed at the trust boundary. A message with no
  *   resolvable tenant, or a payload of the wrong shape, is dead-lettered.
  *   A tenant is never defaulted.
- * - The handler runs inside withTenant() for the envelope's tenant, so every
+ * - The handler runs in a tenant transaction for the envelope's tenant, so every
  *   read and write is scoped like a request's. The ack follows the commit.
  * - A failing handler is retried a few times in-process, then dead-lettered:
  *   the message is kept in the dead-letter queue, never dropped.
@@ -37,9 +38,10 @@ export class Consumer<S extends z.ZodTypeAny> {
 
   constructor(
     private readonly broker: Broker,
+    private readonly db: TenantTransaction,
     readonly queue: string,
     private readonly payloadSchema: S,
-    private readonly handler: (tx: Tx, event: Consumed<z.infer<S>>) => Promise<void>,
+    private readonly handler: (em: EntityManager, event: Consumed<z.infer<S>>) => Promise<void>,
     private readonly options: ConsumerOptions = { attempts: 3, retryDelayMs: 1000 },
   ) {
     this.log = new Logger(`consumer ${queue}`);
@@ -73,7 +75,7 @@ export class Consumer<S extends z.ZodTypeAny> {
       setContextTenant(event.tenantId);
       for (let attempt = 1; ; attempt++) {
         try {
-          await withTenant(event.tenantId, (tx) => this.handler(tx, event));
+          await this.db.run(event.tenantId, (em) => this.handler(em, event));
           return 'ack';
         } catch (err) {
           if (attempt >= this.options.attempts) {

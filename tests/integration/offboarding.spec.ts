@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import amqplib, { type Channel, type ChannelModel } from 'amqplib';
-import { withTenant } from '../../src/database/db';
 import { issueCapability } from '../../src/secrets/capabilities';
 import { Consumer } from '../../src/messaging/consumers/consumer';
 import { z } from 'zod';
@@ -76,9 +75,9 @@ describe('offboarding', () => {
     const g = await svc.activatedOwner();
     const t = g.tenant.tenantId;
     const session = await svc.session(g, g.secret);
-    const recovery = await withTenant(t, async (tx) => {
-      const { rows } = await tx.query<{ id: string }>('SELECT id FROM credentials');
-      return issueCapability(tx, t, rows[0].id, 'RECOVERY', 30 * 60_000);
+    const recovery = await svc.w.db.run(t, async (em) => {
+      const rows: { id: string }[] = await em.query('SELECT id FROM credentials');
+      return issueCapability(em, t, rows[0].id, 'RECOVERY', 30 * 60_000);
     });
 
     deactivate(t, g.owner.staffId);
@@ -184,7 +183,7 @@ describe('offboarding', () => {
   it('a handler that keeps failing is retried, then dead-lettered rather than dropped; one that recovers is acked', async () => {
     const body = Buffer.from(JSON.stringify(envelope('people.staff.deactivated', randomUUID(), { staffId: randomUUID() })));
     let calls = 0;
-    const failing = new Consumer(svc.w.broker, 'unused', z.object({}).passthrough(), async () => {
+    const failing = new Consumer(svc.w.broker, svc.w.db, 'unused', z.object({}).passthrough(), async () => {
       calls++;
       throw new Error('database unavailable');
     }, { attempts: 3, retryDelayMs: 10 });
@@ -192,7 +191,7 @@ describe('offboarding', () => {
     expect(calls).toBe(3);
 
     calls = 0;
-    const flaky = new Consumer(svc.w.broker, 'unused', z.object({}).passthrough(), async () => {
+    const flaky = new Consumer(svc.w.broker, svc.w.db, 'unused', z.object({}).passthrough(), async () => {
       if (++calls === 1) throw new Error('transient');
     }, { attempts: 3, retryDelayMs: 10 });
     await expect(flaky.handle(body)).resolves.toBe('ack');

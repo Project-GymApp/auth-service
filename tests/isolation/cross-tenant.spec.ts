@@ -1,5 +1,4 @@
 import { API_CONTROLLERS, OPERATOR_CONTROLLERS } from '../../src/app';
-import { withTenant } from '../../src/database/db';
 import { issueCapability } from '../../src/secrets/capabilities';
 import { TENANT_SCOPED } from '../support/db';
 import { documented, servedRoutes } from '../support/routes';
@@ -57,9 +56,9 @@ const CASES: Record<string, (ctx: Ctx) => Promise<void>> = {
 
   'post /api/v1/auth/secret': async ({ svc, a, b }) => {
     const t = a.tenant.tenantId;
-    const { capability } = await withTenant(t, async (tx) => {
-      const { rows } = await tx.query<{ id: string }>('SELECT id FROM credentials');
-      return issueCapability(tx, t, rows[0].id, 'RECOVERY', 30 * 60_000);
+    const { capability } = await svc.w.db.run(t, async (em) => {
+      const rows: { id: string }[] = await em.query('SELECT id FROM credentials');
+      return issueCapability(em, t, rows[0].id, 'RECOVERY', 30 * 60_000);
     });
     const body = (tenantSlug: string) => ({
       tenantSlug,

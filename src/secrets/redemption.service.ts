@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { withTenant } from '../database/db';
+import { TenantTransaction } from '../database/tenant-transaction.service';
 import { PeopleClient } from '../clients/people.client';
 import { OrganizationClient } from '../clients/organization.client';
 import { DependencyUnavailable } from '../clients/http';
@@ -41,6 +41,7 @@ export function invalidCapability(): ApiError {
 @Injectable()
 export class RedemptionService {
   constructor(
+    private readonly db: TenantTransaction,
     private readonly people: PeopleClient,
     private readonly organization: OrganizationClient,
     private readonly deliveries: DeliveryOutbox,
@@ -60,7 +61,7 @@ export class RedemptionService {
       setContextTenant(tenantId);
       const t = tenantId;
 
-      const live = await withTenant(t, (tx) => findLiveCapability(tx, req.capability));
+      const live = await this.db.run(t, (em) => findLiveCapability(em, req.capability));
       if (!live) throw invalidCapability();
 
       const person = await this.people.resolveLogin(t, req.email);
@@ -72,10 +73,10 @@ export class RedemptionService {
       // Hashing is the slow step; keep it outside the transaction.
       const hash = await hashSecret(req.secret);
 
-      await withTenant(t, async (tx) => {
-        if (!(await retireUsed(tx, live.id))) throw invalidCapability();
+      await this.db.run(t, async (em) => {
+        if (!(await retireUsed(em, live.id))) throw invalidCapability();
 
-        const updated = await tx.query(
+        const [, updated] = await em.query<[unknown[], number]>(
           `UPDATE credentials
               SET password_hash = $2, password_changed_at = now(), failed_attempts = 0,
                   locked_until = NULL, updated_at = now()
@@ -83,16 +84,16 @@ export class RedemptionService {
           [live.credentialId, hash],
         );
         // Destroyed between the two transactions: the staff member was deactivated.
-        if (updated.rowCount !== 1) throw invalidCapability();
+        if (updated !== 1) throw invalidCapability();
 
-        const revoked = await tx.query<{ live: boolean }>(
+        const [revoked] = await em.query<[{ live: boolean }[], number]>(
           `UPDATE refresh_tokens SET revoked_at = now(), revoked_reason = 'SECRET_SET'
             WHERE staff_id = $1 AND revoked_at IS NULL
            RETURNING expires_at > now() AS live`,
           [live.staffId],
         );
-        if (revoked.rows.some((r) => r.live)) {
-          await this.outbox.notice(tx, {
+        if (revoked.some((r) => r.live)) {
+          await this.outbox.notice(em, {
             tenantId: t,
             eventType: 'auth.session.revoked',
             actorStaffId: live.staffId,
@@ -100,7 +101,7 @@ export class RedemptionService {
           });
         }
 
-        await this.outbox.notice(tx, {
+        await this.outbox.notice(em, {
           tenantId: t,
           eventType: 'auth.secret.changed',
           actorStaffId: live.staffId,
@@ -109,7 +110,7 @@ export class RedemptionService {
 
         // Activation is the one exception: its own message already told them (FR-018a).
         if (live.occasion === 'RECOVERY') {
-          await this.deliveries.write(tx, {
+          await this.deliveries.write(em, {
             tenantId: t,
             type: 'PASSWORD_CHANGED',
             to: req.email,

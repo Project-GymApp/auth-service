@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { TenantTransaction } from '../../database/tenant-transaction.service';
 import type { Broker } from '../broker.service';
 import type { ConsumerOptions } from '../interfaces/consumer-options.interface';
 import { Consumer } from './consumer';
@@ -11,6 +12,6 @@ import { Consumer } from './consumer';
  */
 const payload = z.object({}).passthrough();
 
-export function tenantReactivatedConsumer(broker: Broker, options?: ConsumerOptions) {
-  return new Consumer(broker, 'auth.organization.tenant-reactivated', payload, async () => undefined, options);
+export function tenantReactivatedConsumer(broker: Broker, db: TenantTransaction, options?: ConsumerOptions) {
+  return new Consumer(broker, db, 'auth.organization.tenant-reactivated', payload, async () => undefined, options);
 }

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { withTenant } from '../database/db';
+import { TenantTransaction } from '../database/tenant-transaction.service';
 import { PeopleClient } from '../clients/people.client';
 import { OrganizationClient } from '../clients/organization.client';
 import { DependencyUnavailable } from '../clients/http';
@@ -56,6 +56,7 @@ export class SignInService {
   private readonly log = new Logger('sign-in');
 
   constructor(
+    private readonly db: TenantTransaction,
     private readonly people: PeopleClient,
     private readonly organization: OrganizationClient,
     private readonly sessions: SessionsService,
@@ -81,7 +82,7 @@ export class SignInService {
     if (!target || !verifiable) return this.refuse(tenantId, reason);
     if (!verified) {
       const t = target;
-      const lockedNow = await withTenant(t.tenantId, (tx) => this.lockout.recordFailure(tx, t.credentialId));
+      const lockedNow = await this.db.run(t.tenantId, (em) => this.lockout.recordFailure(em, t.credentialId));
       if (lockedNow) this.metrics.lockout(t.tenantId);
       return this.refuse(tenantId, 'wrong_secret');
     }
@@ -89,10 +90,10 @@ export class SignInService {
 
     const t = target;
     const rehash = needsRehash(verifiable) ? await hashSecret(req.password) : null;
-    const pair = await withTenant(t.tenantId, async (tx) => {
-      await this.lockout.recordSuccess(tx, t.credentialId);
-      if (rehash) await tx.query('UPDATE credentials SET password_hash = $2 WHERE id = $1', [t.credentialId, rehash]);
-      return this.sessions.issue(tx, { tenantId: t.tenantId, userId: t.userId, staffId: t.staffId });
+    const pair = await this.db.run(t.tenantId, async (em) => {
+      await this.lockout.recordSuccess(em, t.credentialId);
+      if (rehash) await em.query('UPDATE credentials SET password_hash = $2 WHERE id = $1', [t.credentialId, rehash]);
+      return this.sessions.issue(em, { tenantId: t.tenantId, userId: t.userId, staffId: t.staffId });
     });
     this.metrics.outcome(t.tenantId, 'sign_in', 'success');
     this.log.info('sign-in', { outcome: 'success' });
@@ -111,8 +112,8 @@ export class SignInService {
     if (person.staffStatus !== 'ACTIVE') return [undefined, tenant.tenantId, 'staff_inactive'];
     const staffId = person.staffId;
 
-    const credential = await withTenant(tenant.tenantId, async (tx) => {
-      const { rows } = await tx.query<{ id: string; password_hash: string | null; locked_until: Date | null }>(
+    const credential = await this.db.run(tenant.tenantId, async (em) => {
+      const rows = await em.query<{ id: string; password_hash: string | null; locked_until: Date | null }[]>(
         'SELECT id, password_hash, locked_until FROM credentials WHERE user_id = $1 AND staff_id = $2',
         [person.userId, staffId],
       );

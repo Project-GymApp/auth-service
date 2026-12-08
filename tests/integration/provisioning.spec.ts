@@ -1,6 +1,5 @@
 import { randomUUID, createHash } from 'node:crypto';
 import amqplib, { type Channel, type ChannelModel, type ConsumeMessage } from 'amqplib';
-import { withTenant } from '../../src/database/db';
 import { EffectivePermissionsService } from '../../src/permissions/effective-permissions.service';
 import { issueCapability } from '../../src/secrets/capabilities';
 import { RunningService } from '../support/service';
@@ -55,7 +54,7 @@ describe('provisioning and activation', () => {
     expect(role.rows[0]).toEqual({ name: 'Dueño', protected: true, status: 'ACTIVE' });
     expect(await count('role_permissions WHERE tenant_id = $1', gym.tenant.tenantId)).toBe(0);
 
-    const perms = await withTenant(gym.tenant.tenantId, (tx) => new EffectivePermissionsService(svc.w.catalog).resolve(tx, gym.owner.staffId!));
+    const perms = await svc.w.db.run(gym.tenant.tenantId, (em) => new EffectivePermissionsService(svc.w.catalog).resolve(em, gym.owner.staffId!));
     expect(perms).toEqual([...(await svc.w.catalog.all())].sort());
 
     const [request] = await svc.pendingDeliveries(gym.tenant.tenantId);
@@ -181,9 +180,9 @@ describe('provisioning and activation', () => {
       `INSERT INTO refresh_tokens (tenant_id, staff_id, token_hash, expires_at) VALUES ($1, $2, $3, now() + interval '1 hour')`,
       [t, owner.owner.staffId, createHash('sha256').update(randomUUID()).digest()],
     );
-    const { capability } = await withTenant(t, async (tx) => {
-      const { rows } = await tx.query<{ id: string }>('SELECT id FROM credentials');
-      return issueCapability(tx, t, rows[0].id, 'RECOVERY', 30 * 60_000);
+    const { capability } = await svc.w.db.run(t, async (em) => {
+      const rows: { id: string }[] = await em.query('SELECT id FROM credentials');
+      return issueCapability(em, t, rows[0].id, 'RECOVERY', 30 * 60_000);
     });
 
     const res = await svc.api('/api/v1/auth/secret', {

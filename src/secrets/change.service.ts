@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { withTenant } from '../database/db';
+import { TenantTransaction } from '../database/tenant-transaction.service';
 import { PeopleClient } from '../clients/people.client';
 import { OrganizationClient } from '../clients/organization.client';
 import { DependencyUnavailable } from '../clients/http';
@@ -42,6 +42,7 @@ export function cannotChange(): ApiError {
 @Injectable()
 export class ChangeService {
   constructor(
+    private readonly db: TenantTransaction,
     private readonly people: PeopleClient,
     private readonly organization: OrganizationClient,
     private readonly deliveries: DeliveryOutbox,
@@ -55,8 +56,8 @@ export class ChangeService {
     this.credentials.checkSecretBounds(req.newSecret, 'newSecret');
     const t = session.tenantId;
 
-    const credential = await withTenant(t, async (tx) => {
-      const { rows } = await tx.query<{ id: string; password_hash: string | null; locked_until: Date | null }>(
+    const credential = await this.db.run(t, async (em) => {
+      const rows = await em.query<{ id: string; password_hash: string | null; locked_until: Date | null }[]>(
         'SELECT id, password_hash, locked_until FROM credentials WHERE staff_id = $1 AND user_id = $2',
         [session.staffId, session.userId],
       );
@@ -68,7 +69,7 @@ export class ChangeService {
       throw cannotChange();
     }
     if (!(await verifySecret(req.currentSecret, verifiable))) {
-      await withTenant(t, (tx) => this.lockout.recordFailure(tx, credential.id));
+      await this.db.run(t, (em) => this.lockout.recordFailure(em, credential.id));
       throw cannotChange();
     }
 
@@ -78,42 +79,42 @@ export class ChangeService {
     if (!gym) throw new DependencyUnavailable('organization');
 
     const hash = await hashSecret(req.newSecret);
-    return withTenant(t, async (tx) => {
-      await tx.query(
+    return this.db.run(t, async (em) => {
+      await em.query(
         `UPDATE credentials
             SET password_hash = $2, password_changed_at = now(), failed_attempts = 0,
                 locked_until = NULL, updated_at = now()
           WHERE id = $1`,
         [credential.id, hash],
       );
-      const revoked = await tx.query<{ live: boolean }>(
+      const [revoked] = await em.query<[{ live: boolean }[], number]>(
         `UPDATE refresh_tokens SET revoked_at = now(), revoked_reason = 'SECRET_SET'
           WHERE staff_id = $1 AND revoked_at IS NULL
          RETURNING expires_at > now() AS live`,
         [session.staffId],
       );
-      if (revoked.rows.some((r) => r.live)) {
-        await this.outbox.notice(tx, {
+      if (revoked.some((r) => r.live)) {
+        await this.outbox.notice(em, {
           tenantId: t,
           eventType: 'auth.session.revoked',
           actorStaffId: session.staffId,
           payload: { staffId: session.staffId, reason: 'SECRET_SET' },
         });
       }
-      await this.outbox.notice(tx, {
+      await this.outbox.notice(em, {
         tenantId: t,
         eventType: 'auth.secret.changed',
         actorStaffId: session.staffId,
         payload: { staffId: session.staffId, occasion: 'CHANGE' },
       });
-      await this.deliveries.write(tx, {
+      await this.deliveries.write(em, {
         tenantId: t,
         type: 'PASSWORD_CHANGED',
         to: req.email,
         variables: { gymName: gym.name, changedAt: new Date().toISOString() },
       });
       // The caller stays signed in here; every other session stops renewing (R-015).
-      return this.sessions.issue(tx, { tenantId: t, userId: session.userId, staffId: session.staffId });
+      return this.sessions.issue(em, { tenantId: t, userId: session.userId, staffId: session.staffId });
     });
   }
 }

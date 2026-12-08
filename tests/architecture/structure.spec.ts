@@ -32,7 +32,6 @@ const PENDING: string[] = [
   'common/error.filter.ts',
   'common/guards/session.guard.ts',
   'common/sensitive.ts',
-  'database/db.ts',
   'observability/correlation.ts',
   'observability/logging.ts',
   'observability/metrics.ts',

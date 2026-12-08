@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { asSystem } from '../database/db';
+import { TenantTransaction } from '../database/tenant-transaction.service';
 import { OutboxCipher } from '../crypto/outbox-cipher.service';
 import { Metrics } from '../observability/metrics';
 import { Logger, errorCode } from '../observability/logging';
@@ -50,6 +50,7 @@ export class Relay {
   private readonly log = new Logger('relay');
 
   constructor(
+    private readonly db: TenantTransaction,
     private readonly broker: Broker,
     private readonly cipher: OutboxCipher,
     private readonly metrics: Metrics,
@@ -79,8 +80,8 @@ export class Relay {
   }
 
   async drainNotices(): Promise<void> {
-    await asSystem(async (tx) => {
-      const { rows } = await tx.query<NoticeRow>(
+    await this.db.system(async (em) => {
+      const rows = await em.query<NoticeRow[]>(
         `SELECT id, tenant_id, event_type, payload FROM outbox
           WHERE published_at IS NULL ORDER BY occurred_at LIMIT $1 FOR UPDATE SKIP LOCKED`,
         [BATCH],
@@ -89,26 +90,26 @@ export class Relay {
         try {
           await this.broker.publish(AUTH_EXCHANGE, row.event_type, row.payload, { messageId: row.id });
         } catch {
-          await tx.query('UPDATE outbox SET attempts = attempts + 1 WHERE id = $1', [row.id]);
+          await em.query('UPDATE outbox SET attempts = attempts + 1 WHERE id = $1', [row.id]);
           return; // keep order: nothing after a failed notice goes out before it
         }
-        await tx.query('UPDATE outbox SET published_at = now() WHERE id = $1', [row.id]);
+        await em.query('UPDATE outbox SET published_at = now() WHERE id = $1', [row.id]);
         this.metrics.notice(row.tenant_id, row.event_type);
       }
     });
   }
 
   async drainDeliveries(): Promise<void> {
-    await asSystem(async (tx) => {
-      const expired = await tx.query<{ tenant_id: string; message_type: string }>(
+    await this.db.system(async (em) => {
+      const [expired] = await em.query<[{ tenant_id: string; message_type: string }[], number]>(
         'DELETE FROM delivery_outbox WHERE not_after <= now() RETURNING tenant_id, message_type',
       );
-      for (const r of expired.rows) this.metrics.delivery(r.tenant_id, r.message_type, 'expired_unpublished');
+      for (const r of expired) this.metrics.delivery(r.tenant_id, r.message_type, 'expired_unpublished');
 
       // Fewest attempts first: delivery requests are independent, so a row that
       // keeps failing - one sealed under a retired key never will succeed - must
       // not hold back new ones until it expires.
-      const { rows } = await tx.query<DeliveryRow>(
+      const rows = await em.query<DeliveryRow[]>(
         `SELECT id, tenant_id, message_type, ciphertext, iv, auth_tag, not_after, occurred_at
            FROM delivery_outbox ORDER BY attempts, occurred_at LIMIT $1 FOR UPDATE SKIP LOCKED`,
         [BATCH],
@@ -116,7 +117,7 @@ export class Relay {
       for (const row of rows) {
         const ttlMs = row.not_after.getTime() - Date.now();
         if (ttlMs <= 0) {
-          await tx.query('DELETE FROM delivery_outbox WHERE id = $1', [row.id]);
+          await em.query('DELETE FROM delivery_outbox WHERE id = $1', [row.id]);
           this.metrics.delivery(row.tenant_id, row.message_type, 'expired_unpublished');
           continue;
         }
@@ -142,11 +143,11 @@ export class Relay {
             expiration: String(Math.ceil(ttlMs)),
           });
         } catch {
-          await tx.query('UPDATE delivery_outbox SET attempts = attempts + 1 WHERE id = $1', [row.id]);
+          await em.query('UPDATE delivery_outbox SET attempts = attempts + 1 WHERE id = $1', [row.id]);
           this.metrics.delivery(row.tenant_id, row.message_type, 'publish_failed');
           continue;
         }
-        await tx.query('DELETE FROM delivery_outbox WHERE id = $1', [row.id]);
+        await em.query('DELETE FROM delivery_outbox WHERE id = $1', [row.id]);
         this.metrics.delivery(row.tenant_id, row.message_type, 'published');
       }
     });

@@ -1,7 +1,7 @@
 import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AppConfig } from '../config/app-config';
-import { withTenant } from '../database/db';
+import { TenantTransaction } from '../database/tenant-transaction.service';
 import { PeopleClient } from '../clients/people.client';
 import { OrganizationClient } from '../clients/organization.client';
 import { DependencyUnavailable } from '../clients/http';
@@ -48,6 +48,7 @@ export class RecoveryService implements OnApplicationShutdown {
   private readonly policy: RecoveryPolicy;
 
   constructor(
+    private readonly db: TenantTransaction,
     private readonly people: PeopleClient,
     private readonly organization: OrganizationClient,
     private readonly deliveries: DeliveryOutbox,
@@ -108,8 +109,8 @@ export class RecoveryService implements OnApplicationShutdown {
     if (person.staffStatus !== 'ACTIVE') return 'staff_inactive';
     const staffId = person.staffId;
 
-    const credential = await withTenant(t, async (tx) => {
-      const { rows } = await tx.query<{ id: string }>('SELECT id FROM credentials WHERE user_id = $1 AND staff_id = $2', [
+    const credential = await this.db.run(t, async (em) => {
+      const rows = await em.query<{ id: string }[]>('SELECT id FROM credentials WHERE user_id = $1 AND staff_id = $2', [
         person.userId,
         staffId,
       ]);
@@ -120,19 +121,19 @@ export class RecoveryService implements OnApplicationShutdown {
     const gym = await this.organization.identity(t);
     if (!gym) throw new DependencyUnavailable('organization');
 
-    return withTenant(t, async (tx) => {
+    return this.db.run(t, async (em) => {
       // The credential row is locked so two concurrent requests cannot both
       // slip under the per-credential rate.
-      await tx.query('SELECT 1 FROM credentials WHERE id = $1 FOR UPDATE', [credential.id]);
-      const recent = await tx.query<{ n: number }>(
+      await em.query('SELECT 1 FROM credentials WHERE id = $1 FOR UPDATE', [credential.id]);
+      const recent = await em.query<{ n: number }[]>(
         `SELECT count(*)::int AS n FROM secret_capabilities
           WHERE credential_id = $1 AND occasion = 'RECOVERY' AND issued_at > now() - interval '1 hour'`,
         [credential.id],
       );
-      if (recent.rows[0].n >= this.policy.perCredentialPerHour) return 'rate_limited_credential';
+      if (recent[0].n >= this.policy.perCredentialPerHour) return 'rate_limited_credential';
 
-      const { capability, expiresAt } = await issueCapability(tx, t, credential.id, 'RECOVERY', this.policy.lifetimeMs);
-      await this.deliveries.write(tx, {
+      const { capability, expiresAt } = await issueCapability(em, t, credential.id, 'RECOVERY', this.policy.lifetimeMs);
+      await this.deliveries.write(em, {
         tenantId: t,
         type: 'PASSWORD_RECOVERY',
         to: req.email,

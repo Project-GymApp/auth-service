@@ -1,5 +1,5 @@
 import { Injectable, type OnApplicationBootstrap } from '@nestjs/common';
-import { asSystem } from '../database/db';
+import { TenantTransaction } from '../database/tenant-transaction.service';
 import { Logger, errorCode } from '../observability/logging';
 import type { CatalogEntry } from './interfaces/catalog-entry.interface';
 
@@ -16,6 +16,8 @@ import type { CatalogEntry } from './interfaces/catalog-entry.interface';
 export class CatalogService implements OnApplicationBootstrap {
   private entries?: readonly CatalogEntry[];
 
+  constructor(private readonly db: TenantTransaction) {}
+
   async onApplicationBootstrap(): Promise<void> {
     // A database down at start is not fatal: readiness reports it and the
     // catalog loads on first use.
@@ -23,8 +25,8 @@ export class CatalogService implements OnApplicationBootstrap {
   }
 
   async refresh(): Promise<readonly CatalogEntry[]> {
-    const { rows } = await asSystem((tx) =>
-      tx.query<CatalogEntry>('SELECT id, code, module, name, description FROM permissions ORDER BY code'),
+    const rows = await this.db.system((em) =>
+      em.query<CatalogEntry[]>('SELECT id, code, module, name, description FROM permissions ORDER BY code'),
     );
     this.entries = Object.freeze(rows);
     return this.entries;

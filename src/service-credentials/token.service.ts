@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { decodeJwt, decodeProtectedHeader, jwtVerify } from 'jose';
 import type { AppConfig } from '../config/app-config';
 import { ServiceTokens } from '../crypto/service-tokens.service';
-import { asSystem } from '../database/db';
+import { TenantTransaction } from '../database/tenant-transaction.service';
 import { Logger, errorCode } from '../observability/logging';
 import { ClientRegistry } from './client-registry.service';
 import { GRANTS } from './grants';
@@ -40,6 +40,7 @@ export class TokenService {
   private readonly endpoint: string;
 
   constructor(
+    private readonly db: TenantTransaction,
     private readonly registry: ClientRegistry,
     private readonly tokens: ServiceTokens,
     config: ConfigService<AppConfig, true>,
@@ -114,14 +115,15 @@ export class TokenService {
 
   /** Records the jti until it expires. False when it was already recorded: a replay. */
   private firstUse(client: string, jti: string, exp: number): Promise<boolean> {
-    return asSystem(async (tx) => {
-      await tx.query('DELETE FROM client_assertions WHERE expires_at < now()');
-      const { rowCount } = await tx.query(
+    return this.db.system(async (em) => {
+      await em.query('DELETE FROM client_assertions WHERE expires_at < now()');
+      // RETURNING, because an INSERT's row count does not come back through the EntityManager.
+      const inserted = await em.query<unknown[]>(
         `INSERT INTO client_assertions (jti, client_id, expires_at) VALUES ($1, $2, to_timestamp($3))
-         ON CONFLICT (jti) DO NOTHING`,
+         ON CONFLICT (jti) DO NOTHING RETURNING 1`,
         [`${client}:${jti}`, client, exp + CLOCK_SKEW_S],
       );
-      return rowCount === 1;
+      return inserted.length === 1;
     });
   }
 

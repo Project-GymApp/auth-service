@@ -1,4 +1,5 @@
 import { type KeyObject, generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
+import { TenantTransaction } from '../../src/database/tenant-transaction.service';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -80,6 +81,7 @@ export interface Gym {
 /** The running service's providers a test reaches for directly. */
 export interface Handles {
   readonly broker: Broker;
+  readonly db: TenantTransaction;
   readonly relay: Relay;
   readonly metrics: Metrics;
   readonly tokens: SessionTokens;
@@ -92,6 +94,7 @@ export interface Handles {
 export function handles(core: INestApplicationContext, l: Listeners): Handles {
   return {
     broker: core.get(Broker),
+    db: core.get(TenantTransaction),
     relay: core.get(Relay),
     metrics: core.get(Metrics),
     tokens: core.get(SessionTokens),

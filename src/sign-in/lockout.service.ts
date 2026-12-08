@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AppConfig } from '../config/app-config';
-import type { Tx } from '../database/db';
+import type { EntityManager } from 'typeorm';
 
 /**
  * Lockout (FR-008, research R-006): `threshold` consecutive failures lock the
@@ -24,8 +24,8 @@ export class LockoutService {
   }
 
   /** Counts one failure. True when this failure is the one that locked it. */
-  async recordFailure(tx: Tx, credentialId: string): Promise<boolean> {
-    const { rows } = await tx.query<{ failed_attempts: number; locked_until: Date | null }>(
+  async recordFailure(em: EntityManager, credentialId: string): Promise<boolean> {
+    const rows = await em.query<{ failed_attempts: number; locked_until: Date | null }[]>(
       'SELECT failed_attempts, locked_until FROM credentials WHERE id = $1 FOR UPDATE',
       [credentialId],
     );
@@ -34,7 +34,7 @@ export class LockoutService {
     // A lock that has expired is history: this failure is the first of a new run.
     const failures = rows[0].locked_until ? 1 : rows[0].failed_attempts + 1;
     const locks = failures >= this.threshold;
-    await tx.query(
+    await em.query(
       `UPDATE credentials
           SET failed_attempts = $2,
               locked_until = CASE WHEN $3 THEN now() + make_interval(mins => $4) ELSE NULL END,
@@ -46,8 +46,8 @@ export class LockoutService {
   }
 
   /** A verified sign-in: the run of failures ends, and the time is recorded (FR-005). */
-  async recordSuccess(tx: Tx, credentialId: string): Promise<void> {
-    await tx.query(
+  async recordSuccess(em: EntityManager, credentialId: string): Promise<void> {
+    await em.query(
       `UPDATE credentials
           SET failed_attempts = 0, locked_until = NULL, last_login_at = now(), updated_at = now()
         WHERE id = $1`,

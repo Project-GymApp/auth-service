@@ -2,48 +2,83 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
 /**
- * The pool is the one thing that, imported anywhere, defeats isolation: a
- * client obtained outside withTenant() runs with no tenant set, reads nothing,
- * and looks like missing data (research R-002, tasks.md *must never have*).
- *
- * Outside src/database/: no `pg`, and from db.ts only withTenant and
- * asSystem. The pool's lifetime belongs to DatabaseModule, inside it.
+ * Outside
+ * src/database/ nothing can reach the database except through the
+ * EntityManager that TenantTransaction hands to a unit of work.
  */
 const SRC = join(__dirname, '..', '..', 'src');
-const ALLOWED = new Set(['withTenant', 'asSystem', 'Tx']);
 
 function files(dir: string): string[] {
-  return readdirSync(dir).flatMap((e) => {
-    const full = join(dir, e);
-    return statSync(full).isDirectory() ? files(full) : full.endsWith('.ts') ? [full] : [];
+  return readdirSync(dir).flatMap((f) => {
+    const p = join(dir, f);
+    return statSync(p).isDirectory() ? files(p) : p.endsWith('.ts') ? [p] : [];
   });
 }
 
-const IMPORT = /import\s+(type\s+)?(?:\{([^}]*)\}|([\w*\s,]+?))\s+from\s+['"]([^'"]+)['"]/g;
+const all = files(SRC).map((p) => ({ path: relative(SRC, p).split(sep).join('/'), text: readFileSync(p, 'utf8') }));
+const outside = all.filter((f) => !f.path.startsWith('database/'));
+const named = (re: RegExp, set = outside) => set.filter((f) => re.test(f.text)).map((f) => f.path).sort();
+
+/** Files allowed to write SQL by hand, each call commented with why. */
+const RAW_SQL: string[] = [
+  'health/database-health.indicator.ts',
+  // TODO(011 T077): roles, staff and permissions onto entities.
+  'permissions/catalog.service.ts',
+  'permissions/effective-permissions.service.ts',
+  'roles/roles.service.ts',
+  'staff/assignments.service.ts',
+  'staff/authorization.service.ts',
+  // TODO(011 T078): sign-in, sessions, recovery and secrets onto entities.
+  'recovery/recovery.service.ts',
+  'secrets/capabilities.ts',
+  'secrets/change.service.ts',
+  'secrets/redemption.service.ts',
+  'sessions/sessions.service.ts',
+  'sign-in/credentials.service.ts',
+  'sign-in/lockout.service.ts',
+  'sign-in/sign-in.service.ts',
+  // TODO(011 T079): provisioning, service credentials, consumers and the outboxes onto entities.
+  'messaging/consumers/staff-deactivated.consumer.ts',
+  'messaging/consumers/tenant-suspended.consumer.ts',
+  'messaging/delivery-outbox.service.ts',
+  'messaging/outbox.service.ts',
+  'messaging/relay.service.ts',
+  'provisioning/provisioning.service.ts',
+  'service-credentials/token.service.ts',
+].sort();
 
 describe('architecture: database access', () => {
-  const outside = files(SRC).filter((f) => !relative(SRC, f).startsWith(`database${sep}`));
-
   it('found the source tree', () => {
-    expect(outside.length).toBeGreaterThan(5);
+    expect(outside.length).toBeGreaterThan(10);
   });
 
-  it.each(outside.map((f) => relative(SRC, f)))('%s', (file) => {
-    const text = readFileSync(join(SRC, file), 'utf8');
-    expect(text).not.toMatch(/require\(['"]pg['"]\)/);
-    for (const m of text.matchAll(IMPORT)) {
-      const [, , named, other, from] = m;
-      expect({ file, from }).not.toEqual({ file, from: 'pg' });
-      if (!/database\/db$/.test(from)) continue;
+  it('never imports the driver or the ORM integration module', () => {
+    expect(named(/from ['"]pg['"]|require\(['"]pg['"]\)/)).toEqual([]);
+    expect(named(/@nestjs\/typeorm/, all)).toEqual([]);
+  });
 
-      expect({ file, defaultOrNamespace: other?.trim() }).toEqual({ file, defaultOrNamespace: undefined });
-      const names = (named ?? '')
-        .split(',')
-        .map((n) => n.replace(/^\s*type\s+/, '').split(/\s+as\s+/)[0].trim())
-        .filter(Boolean);
-      for (const name of names) {
-        expect({ file, name, ok: ALLOWED.has(name) }).toEqual({ file, name, ok: true });
-      }
-    }
+  it('never obtains a data source, query runner or injected repository', () => {
+    expect(named(/\b(DataSource|QueryRunner|createQueryRunner|InjectRepository|InjectDataSource|InjectEntityManager)\b/)).toEqual([]);
+  });
+
+  it('takes repositories only from the unit of work it was given', () => {
+    expect(named(/(?<!\bem\s*)\.(getRepository|createQueryBuilder)\(/)).toEqual([]);
+  });
+
+  it('writes SQL by hand only where allowed', () => {
+    expect(named(/\.query(<[^>]*>)?\(/)).toEqual(RAW_SQL);
+  });
+
+  it('opens a transaction without a tenant only in the relay, the catalog load, the client-assertion replay check and readiness', () => {
+    expect(named(/\.system\(/)).toEqual([
+      'health/database-health.indicator.ts',
+      'messaging/relay.service.ts',
+      'permissions/catalog.service.ts',
+      'service-credentials/token.service.ts',
+    ]);
+  });
+
+  it('builds the data source only in the database module and the migration runner', () => {
+    expect(named(/new DataSource\(/, all)).toEqual(['database/database.module.ts', 'database/migrate.ts']);
   });
 });

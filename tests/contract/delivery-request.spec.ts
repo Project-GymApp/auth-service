@@ -1,7 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import amqplib, { type Channel, type ChannelModel, type ConsumeMessage } from 'amqplib';
-import { withTenant } from '../../src/database/db';
 import { issueCapability } from '../../src/secrets/capabilities';
 import { RunningService } from '../support/service';
 import { waitFor } from '../support/wait';
@@ -62,9 +61,9 @@ describe('contract: delivery requests, jointly with 005', () => {
     const fresh = svc.gym();
     await svc.provisionOwner(fresh);
     // and one recovery issued straight to the domain, to have a capability expiring soon
-    await withTenant(t, async (tx) => {
-      const { rows } = await tx.query<{ id: string }>('SELECT id FROM credentials');
-      return issueCapability(tx, t, rows[0].id, 'RECOVERY', 30 * 60_000);
+    await svc.w.db.run(t, async (em) => {
+      const rows: { id: string }[] = await em.query('SELECT id FROM credentials');
+      return issueCapability(em, t, rows[0].id, 'RECOVERY', 30 * 60_000);
     });
 
     const mine = (m: ConsumeMessage) => [t, fresh.tenant.tenantId].includes(JSON.parse(m.content.toString()).tenantId);

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Tx } from '../database/db';
+import type { EntityManager } from 'typeorm';
 import type { OutboxCipher } from '../crypto/outbox-cipher.service';
 import type { Metrics } from '../observability/metrics';
 import type { DeliveryPayload } from './interfaces/delivery-payload.interface';
@@ -21,7 +21,7 @@ export class DeliveryOutbox {
     private readonly metrics: Metrics,
   ) {}
 
-  async write(tx: Tx, req: DeliveryRequest): Promise<string> {
+  async write(em: EntityManager, req: DeliveryRequest): Promise<string> {
     if ((req.capability === undefined) !== (req.capabilityExpiresAt === undefined)) {
       throw new Error('a capability and its expiry travel together');
     }
@@ -37,7 +37,7 @@ export class DeliveryOutbox {
     const sealed = this.cipher.seal(JSON.stringify(payload), id);
     const notAfter = req.capabilityExpiresAt ?? new Date(Date.now() + this.ceilingHours * 3_600_000);
 
-    await tx.query(
+    await em.query(
       `INSERT INTO delivery_outbox (id, tenant_id, message_type, ciphertext, iv, auth_tag, not_after, occurred_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, now())`,
       [id, req.tenantId, req.type, sealed.ciphertext, sealed.iv, sealed.authTag, notAfter],

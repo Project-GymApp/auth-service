@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Tx } from '../database/db';
+import type { EntityManager } from 'typeorm';
 import { CatalogService } from './catalog.service';
 
 /**
@@ -10,7 +10,7 @@ import { CatalogService } from './catalog.service';
  *   ∪ live direct grants
  *
  * Resolved at sign-in and renewal only (FR-052), never stored. Runs inside
- * the caller's withTenant() transaction, so row-level security scopes every
+ * the caller's tenant transaction, so row-level security scopes every
  * table read here to that tenant. A deactivated role grants nothing, but its
  * assignments survive, so reactivating it restores them.
  */
@@ -18,8 +18,8 @@ import { CatalogService } from './catalog.service';
 export class EffectivePermissionsService {
   constructor(private readonly catalog: CatalogService) {}
 
-  async resolve(tx: Tx, staffId: string): Promise<string[]> {
-    const { rows } = await tx.query<{ owner: boolean; codes: string[] }>(
+  async resolve(em: EntityManager, staffId: string): Promise<string[]> {
+    const rows = await em.query<{ owner: boolean; codes: string[] }[]>(
       `SELECT EXISTS (
                 SELECT 1 FROM staff_roles sr
                   JOIN roles r ON r.tenant_id = sr.tenant_id AND r.id = sr.role_id

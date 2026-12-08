@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import amqplib, { type Channel, type ChannelModel, type ConsumeMessage } from 'amqplib';
 import type { Client } from 'pg';
-import { closeDatabase, openDatabase, withTenant } from '../../src/database/db';
+import type { TenantTransaction } from '../../src/database/tenant-transaction.service';
 import { OutboxCipher } from '../../src/crypto/outbox-cipher.service';
 import { Metrics } from '../../src/observability/metrics';
 import { Broker } from '../../src/messaging/broker.service';
@@ -9,7 +9,7 @@ import { DeliveryOutbox } from '../../src/messaging/delivery-outbox.service';
 import { OutboxService } from '../../src/messaging/outbox.service';
 import { Relay } from '../../src/messaging/relay.service';
 import { Capability, EmailAddress } from '../../src/common/sensitive';
-import { appUrl, ownerUrl, rawClient } from '../support/db';
+import { appTransactions, ownerUrl, rawClient } from '../support/db';
 import { waitFor } from '../support/wait';
 
 const outbox = new OutboxService();
@@ -27,12 +27,14 @@ describe('relay', () => {
   let relay: Relay;
   let deliveries: DeliveryOutbox;
   let owner: Client;
+  let db: TenantTransaction;
+  let close: () => Promise<void>;
   let conn: ChannelModel;
   let ch: Channel;
   let received: ConsumeMessage[];
 
   beforeAll(async () => {
-    openDatabase(appUrl());
+    ({ db, close } = await appTransactions());
     owner = await rawClient(ownerUrl());
     broker = new Broker(amqpUrl);
     await broker.start();
@@ -51,13 +53,13 @@ describe('relay', () => {
     await conn.close();
     await broker.stop();
     await owner.end();
-    await closeDatabase();
+    await close();
   });
 
   beforeEach(async () => {
     received = [];
     metrics = new Metrics();
-    relay = new Relay(broker, cipher, metrics);
+    relay = new Relay(db, broker, cipher, metrics);
     deliveries = new DeliveryOutbox(cipher, 24, metrics);
     await owner.query('DELETE FROM outbox');
     await owner.query('DELETE FROM delivery_outbox');
@@ -70,8 +72,8 @@ describe('relay', () => {
     const ids: string[] = [];
     for (const staffId of [randomUUID(), randomUUID(), randomUUID()]) {
       ids.push(
-        await withTenant(tenant, (tx) =>
-          outbox.notice(tx, { tenantId: tenant, eventType: 'auth.credential.created', actorStaffId: null, payload: { staffId } }),
+        await db.run(tenant, (em) =>
+          outbox.notice(em, { tenantId: tenant, eventType: 'auth.credential.created', actorStaffId: null, payload: { staffId } }),
         ),
       );
     }
@@ -88,8 +90,8 @@ describe('relay', () => {
   it('publishes a delivery request with eventId = row id and the capability as expiration, then deletes it', async () => {
     const tenant = randomUUID();
     const expiresAt = new Date(Date.now() + 30 * 60_000);
-    const id = await withTenant(tenant, (tx) =>
-      deliveries.write(tx, {
+    const id = await db.run(tenant, (em) =>
+      deliveries.write(em, {
         tenantId: tenant,
         type: 'PASSWORD_RECOVERY',
         to: new EmailAddress('ana@example.test'),
@@ -127,8 +129,8 @@ describe('relay', () => {
 
   it('a request with no capability is given the 24-hour ceiling', async () => {
     const tenant = randomUUID();
-    await withTenant(tenant, (tx) =>
-      deliveries.write(tx, {
+    await db.run(tenant, (em) =>
+      deliveries.write(em, {
         tenantId: tenant,
         type: 'PASSWORD_CHANGED',
         to: new EmailAddress('ana@example.test'),
@@ -143,8 +145,8 @@ describe('relay', () => {
 
   it('deletes an expired request without publishing it', async () => {
     const tenant = randomUUID();
-    await withTenant(tenant, (tx) =>
-      deliveries.write(tx, {
+    await db.run(tenant, (em) =>
+      deliveries.write(em, {
         tenantId: tenant,
         type: 'ACTIVATION',
         to: new EmailAddress('ana@example.test'),
@@ -164,9 +166,9 @@ describe('relay', () => {
 
   it('with the broker down rows stay, and a later pass drains them', async () => {
     const tenant = randomUUID();
-    await withTenant(tenant, async (tx) => {
-      await outbox.notice(tx, { tenantId: tenant, eventType: 'auth.session.revoked', actorStaffId: null, payload: { reason: 'x' } });
-      await deliveries.write(tx, {
+    await db.run(tenant, async (em) => {
+      await outbox.notice(em, { tenantId: tenant, eventType: 'auth.session.revoked', actorStaffId: null, payload: { reason: 'x' } });
+      await deliveries.write(em, {
         tenantId: tenant,
         type: 'PASSWORD_CHANGED',
         to: new EmailAddress('ana@example.test'),
@@ -177,7 +179,7 @@ describe('relay', () => {
     const down = new Broker('amqp://virtue:virtue@127.0.0.1:1', 60_000);
     await down.start(); // never throws
     const downMetrics = new Metrics();
-    await new Relay(down, cipher, downMetrics).drain();
+    await new Relay(db, down, cipher, downMetrics).drain();
     await down.stop();
 
     const pending = await owner.query(
@@ -198,13 +200,13 @@ describe('relay', () => {
     // A full batch of rows sealed under a key this relay does not hold, older than the good one.
     const stale = new DeliveryOutbox(new OutboxCipher(randomBytes(32).toString('base64')), 24, new Metrics());
     for (let i = 0; i < 101; i++) {
-      await withTenant(tenant, (tx) =>
-        stale.write(tx, { tenantId: tenant, type: 'PASSWORD_CHANGED', to: new EmailAddress('old@example.test'), variables: { gymName: 'x', changedAt: 'x' } }),
+      await db.run(tenant, (em) =>
+        stale.write(em, { tenantId: tenant, type: 'PASSWORD_CHANGED', to: new EmailAddress('old@example.test'), variables: { gymName: 'x', changedAt: 'x' } }),
       );
     }
     await relay.drain(); // every stale row fails once
-    const good = await withTenant(tenant, (tx) =>
-      deliveries.write(tx, { tenantId: tenant, type: 'PASSWORD_CHANGED', to: new EmailAddress('new@example.test'), variables: { gymName: 'x', changedAt: 'x' } }),
+    const good = await db.run(tenant, (em) =>
+      deliveries.write(em, { tenantId: tenant, type: 'PASSWORD_CHANGED', to: new EmailAddress('new@example.test'), variables: { gymName: 'x', changedAt: 'x' } }),
     );
     await relay.drain();
     await waitFor(() => received.some((m) => body(m).eventId === good), 10_000, 'the good row');
