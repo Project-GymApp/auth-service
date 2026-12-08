@@ -3,7 +3,7 @@ import { TenantTransaction } from '../database/tenant-transaction.service';
 import { PeopleClient } from '../clients/people.client';
 import { OrganizationClient } from '../clients/organization.client';
 import { DependencyUnavailable } from '../clients/http';
-import { DeliveryOutbox } from '../messaging/delivery-outbox.service';
+import { DeliveryOutboxService } from '../messaging/delivery-outbox.service';
 import { OutboxService } from '../messaging/outbox.service';
 import { Metrics } from '../observability/metrics';
 import { setContextTenant } from '../observability/correlation';
@@ -44,7 +44,7 @@ export class RedemptionService {
     private readonly db: TenantTransaction,
     private readonly people: PeopleClient,
     private readonly organization: OrganizationClient,
-    private readonly deliveries: DeliveryOutbox,
+    private readonly deliveries: DeliveryOutboxService,
     private readonly credentials: CredentialsService,
     private readonly outbox: OutboxService,
     private readonly metrics: Metrics,

@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import type { AppConfig } from '../config/app-config';
 import { TenantTransaction } from '../database/tenant-transaction.service';
 import { OrganizationClient } from '../clients/organization.client';
-import { DeliveryOutbox } from '../messaging/delivery-outbox.service';
+import { DeliveryOutboxService } from '../messaging/delivery-outbox.service';
 import { OutboxService } from '../messaging/outbox.service';
 import { ApiError } from '../common/error.filter';
 import type { EmailAddress } from '../common/sensitive';
@@ -44,7 +44,7 @@ export class ProvisioningService {
   constructor(
     private readonly db: TenantTransaction,
     private readonly organization: OrganizationClient,
-    private readonly deliveries: DeliveryOutbox,
+    private readonly deliveries: DeliveryOutboxService,
     private readonly credentials: CredentialsService,
     private readonly outbox: OutboxService,
     config: ConfigService<AppConfig, true>,

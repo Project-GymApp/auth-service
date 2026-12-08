@@ -5,7 +5,7 @@ import { TenantTransaction } from '../database/tenant-transaction.service';
 import { PeopleClient } from '../clients/people.client';
 import { OrganizationClient } from '../clients/organization.client';
 import { DependencyUnavailable } from '../clients/http';
-import { DeliveryOutbox } from '../messaging/delivery-outbox.service';
+import { DeliveryOutboxService } from '../messaging/delivery-outbox.service';
 import { Metrics } from '../observability/metrics';
 import { Logger, errorCode } from '../observability/logging';
 import { setContextTenant } from '../observability/correlation';
@@ -51,7 +51,7 @@ export class RecoveryService implements OnApplicationShutdown {
     private readonly db: TenantTransaction,
     private readonly people: PeopleClient,
     private readonly organization: OrganizationClient,
-    private readonly deliveries: DeliveryOutbox,
+    private readonly deliveries: DeliveryOutboxService,
     private readonly metrics: Metrics,
     config: ConfigService<AppConfig, true>,
   ) {

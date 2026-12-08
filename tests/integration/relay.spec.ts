@@ -5,7 +5,7 @@ import type { TenantTransaction } from '../../src/database/tenant-transaction.se
 import { OutboxCipher } from '../../src/crypto/outbox-cipher.service';
 import { Metrics } from '../../src/observability/metrics';
 import { Broker } from '../../src/messaging/broker.service';
-import { DeliveryOutbox } from '../../src/messaging/delivery-outbox.service';
+import { DeliveryOutboxService } from '../../src/messaging/delivery-outbox.service';
 import { OutboxService } from '../../src/messaging/outbox.service';
 import { Relay } from '../../src/messaging/relay.service';
 import { Capability, EmailAddress } from '../../src/common/sensitive';
@@ -25,7 +25,7 @@ describe('relay', () => {
   let metrics: Metrics;
   let broker: Broker;
   let relay: Relay;
-  let deliveries: DeliveryOutbox;
+  let deliveries: DeliveryOutboxService;
   let owner: Client;
   let db: TenantTransaction;
   let close: () => Promise<void>;
@@ -60,7 +60,7 @@ describe('relay', () => {
     received = [];
     metrics = new Metrics();
     relay = new Relay(db, broker, cipher, metrics);
-    deliveries = new DeliveryOutbox(cipher, 24, metrics);
+    deliveries = new DeliveryOutboxService(cipher, 24, metrics);
     await owner.query('DELETE FROM outbox');
     await owner.query('DELETE FROM delivery_outbox');
   });
@@ -198,7 +198,7 @@ describe('relay', () => {
   it('a row that can never be published does not hold back the ones behind it', async () => {
     const tenant = randomUUID();
     // A full batch of rows sealed under a key this relay does not hold, older than the good one.
-    const stale = new DeliveryOutbox(new OutboxCipher(randomBytes(32).toString('base64')), 24, new Metrics());
+    const stale = new DeliveryOutboxService(new OutboxCipher(randomBytes(32).toString('base64')), 24, new Metrics());
     for (let i = 0; i < 101; i++) {
       await db.run(tenant, (em) =>
         stale.write(em, { tenantId: tenant, type: 'PASSWORD_CHANGED', to: new EmailAddress('old@example.test'), variables: { gymName: 'x', changedAt: 'x' } }),

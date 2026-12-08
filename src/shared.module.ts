@@ -7,12 +7,12 @@ import { ServiceTokens } from './crypto/service-tokens.service';
 import { SessionTokens } from './crypto/session-token.service';
 import { SigningKeys } from './crypto/signing-keys.service';
 import { TenantTransaction } from './database/tenant-transaction.service';
-import { DeliveryOutbox } from './messaging/delivery-outbox.service';
+import { DeliveryOutboxService } from './messaging/delivery-outbox.service';
 import { OutboxService } from './messaging/outbox.service';
 import { Metrics } from './observability/metrics';
 
 /** What feature modules may inject from the core. */
-const SHARED = [ConfigService, Metrics, SigningKeys, SessionTokens, ServiceTokens, OutboxCipher, PeopleClient, OrganizationClient, DeliveryOutbox, OutboxService, TenantTransaction];
+const SHARED = [ConfigService, Metrics, SigningKeys, SessionTokens, ServiceTokens, OutboxCipher, PeopleClient, OrganizationClient, DeliveryOutboxService, OutboxService, TenantTransaction];
 
 /**
  * The core's instances, handed to a listener's container as values. Global,

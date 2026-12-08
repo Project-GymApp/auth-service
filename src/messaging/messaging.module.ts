@@ -8,7 +8,7 @@ import { OutboxCipher } from '../crypto/outbox-cipher.service';
 import { Metrics } from '../observability/metrics';
 import { ObservabilityModule } from '../observability/observability.module';
 import { Broker } from './broker.service';
-import { DeliveryOutbox } from './delivery-outbox.service';
+import { DeliveryOutboxService } from './delivery-outbox.service';
 import { OutboxService } from './outbox.service';
 import { Relay } from './relay.service';
 import { staffDeactivatedConsumer } from './consumers/staff-deactivated.consumer';
@@ -34,9 +34,9 @@ type Config = ConfigService<AppConfig, true>;
     Relay,
     OutboxService,
     {
-      provide: DeliveryOutbox,
+      provide: DeliveryOutboxService,
       useFactory: (cipher: OutboxCipher, c: Config, metrics: Metrics) =>
-        new DeliveryOutbox(cipher, c.get('DELIVERY_CEILING_HOURS', { infer: true }), metrics),
+        new DeliveryOutboxService(cipher, c.get('DELIVERY_CEILING_HOURS', { infer: true }), metrics),
       inject: [OutboxCipher, ConfigService, Metrics],
     },
     {
@@ -49,7 +49,7 @@ type Config = ConfigService<AppConfig, true>;
       inject: [Broker, TenantTransaction, OutboxService],
     },
   ],
-  exports: [Broker, Relay, DeliveryOutbox, OutboxService],
+  exports: [Broker, Relay, DeliveryOutboxService, OutboxService],
 })
 export class MessagingModule implements OnApplicationBootstrap, OnModuleDestroy {
   constructor(

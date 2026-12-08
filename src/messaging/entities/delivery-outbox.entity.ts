@@ -1,0 +1,16 @@
+import { Column, Entity, PrimaryColumn } from 'typeorm';
+import type { MessageType } from '../interfaces/message-type.interface';
+
+/** `delivery_outbox` (migration 005): a delivery request sealed with AES-GCM; deleted once published or past `notAfter`. */
+@Entity('delivery_outbox')
+export class DeliveryOutbox {
+  @PrimaryColumn('uuid') id!: string;
+  @Column('uuid') tenantId!: string;
+  @Column('varchar', { length: 20 }) messageType!: MessageType;
+  @Column('bytea') ciphertext!: Buffer;
+  @Column('bytea') iv!: Buffer;
+  @Column('bytea') authTag!: Buffer;
+  @Column('timestamptz') notAfter!: Date;
+  @Column('timestamptz') occurredAt!: Date;
+  @Column('int', { default: 0 }) attempts!: number;
+}

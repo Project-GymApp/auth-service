@@ -14,7 +14,7 @@ import type { DeliveryRequest } from './interfaces/delivery-request.interface';
  * dies with the secret it carries - or now + the ceiling for a request with
  * no capability, so an address never waits indefinitely.
  */
-export class DeliveryOutbox {
+export class DeliveryOutboxService {
   constructor(
     private readonly cipher: OutboxCipher,
     private readonly ceilingHours: number,
