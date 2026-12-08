@@ -3,7 +3,7 @@ import { TenantTransaction } from '../database/tenant-transaction.service';
 import { PeopleClient } from '../clients/people.client';
 import { OrganizationClient } from '../clients/organization.client';
 import { DependencyUnavailable } from '../clients/http';
-import { hashSecret, needsRehash, verifyDummy, verifySecret } from '../crypto/password';
+import { PasswordService } from '../crypto/password.service';
 import { Metrics } from '../observability/metrics';
 import { Logger } from '../observability/logging';
 import { setContextTenant } from '../observability/correlation';
@@ -20,14 +20,17 @@ import { LockoutService } from './lockout.service';
  *   C7a short code -> tenant, status, provisioning
  *   C1  email -> user, staff, staff status
  *   own credential: set? locked?
- *   scrypt verify - EXACTLY ONE per request, against the stored hash or the
- *     dummy, so no refusal is faster than a wrong password
+ *   Argon2 verify - EXACTLY ONE per request, against the stored hash or the
+ *     decoy, so no refusal is faster than a wrong password
  *   tenant ACTIVE and COMPLETE
  *   permissions, tokens; failure count reset, last_login_at set
  *
  * Every refusal - unknown gym, unknown person, no staff profile, inactive,
  * never set, locked, wrong secret, gym not usable, People or Organization
- * down - is the same 401 with the same body (FR-027, FR-028). The reason
+ * down - is the same 401 with the same body (FR-027, FR-028). Argon2 alone
+ * (~20 ms) no longer hides the lookups and the failure count a wrong secret
+ * costs, so every refusal is also held until REFUSAL_FLOOR_MS after the
+ * request began (011 R-708, SC-007). The reason
  * reaches only an aggregate metric and a log line carrying the tenant, the
  * correlation id and the outcome class - never the password, the stored hash,
  * the address or anything else about the person (US8 AS-8).
@@ -37,6 +40,12 @@ interface SignInRequest {
   readonly email: EmailAddress;
   readonly password: Secret;
 }
+
+/**
+ * ponytail: fixed floor; a refusal path slower than this (a dependency near its
+ * timeout, a loaded machine) is timed as it is. Raise it if tests/enumeration drifts.
+ */
+const REFUSAL_FLOOR_MS = 200;
 
 export function invalidCredentials(): ApiError {
   return new ApiError(401, 'invalid-credentials', 'Invalid credentials');
@@ -58,6 +67,7 @@ export class SignInService {
 
   constructor(
     private readonly db: TenantTransaction,
+    private readonly password: PasswordService,
     private readonly people: PeopleClient,
     private readonly organization: OrganizationClient,
     private readonly sessions: SessionsService,
@@ -66,6 +76,7 @@ export class SignInService {
   ) {}
 
   async signIn(req: SignInRequest): Promise<TokenPair> {
+    const started = performance.now();
     let tenantId: string | undefined;
     let target: Target | undefined;
     let reason = 'unknown';
@@ -78,22 +89,20 @@ export class SignInService {
 
     // The one hash. Every path reaches this line exactly once.
     const verifiable = target?.hash && !target.locked ? target.hash : null;
-    const verified = verifiable ? await verifySecret(req.password, verifiable) : await verifyDummy(req.password);
+    const verified = verifiable ? await this.password.verify(req.password, verifiable) : await this.password.verifyDecoy(req.password);
 
-    if (!target || !verifiable) return this.refuse(tenantId, reason);
+    if (!target || !verifiable) return this.refuse(started, tenantId, reason);
     if (!verified) {
       const t = target;
       const lockedNow = await this.db.run(t.tenantId, (em) => this.lockout.recordFailure(em, t.credentialId));
       if (lockedNow) this.metrics.lockout(t.tenantId);
-      return this.refuse(tenantId, 'wrong_secret');
+      return this.refuse(started, tenantId, 'wrong_secret');
     }
-    if (!target.usable) return this.refuse(tenantId, 'gym_not_usable');
+    if (!target.usable) return this.refuse(started, tenantId, 'gym_not_usable');
 
     const t = target;
-    const rehash = needsRehash(verifiable) ? await hashSecret(req.password) : null;
     const pair = await this.db.run(t.tenantId, async (em) => {
       await this.lockout.recordSuccess(em, t.credentialId);
-      if (rehash) await em.update(Credential, { id: t.credentialId }, { passwordHash: rehash });
       return this.sessions.issue(em, { tenantId: t.tenantId, userId: t.userId, staffId: t.staffId });
     });
     this.metrics.outcome(t.tenantId, 'sign_in', 'success');
@@ -131,10 +140,12 @@ export class SignInService {
     return [target, tenant.tenantId, reason];
   }
 
-  private refuse(tenantId: string | undefined, reason: string): never {
+  private async refuse(started: number, tenantId: string | undefined, reason: string): Promise<never> {
     this.metrics.outcome(tenantId, 'sign_in', reason);
     // The tenant comes from the request context, set once the short code resolved.
     this.log.info('sign-in refused', { outcome: reason });
+    const wait = REFUSAL_FLOOR_MS - (performance.now() - started);
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
     throw invalidCredentials();
   }
 }

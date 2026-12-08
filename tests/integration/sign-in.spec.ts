@@ -1,11 +1,12 @@
 // The module object itself, not an import namespace: only it can be spied on.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const crypto = require('node:crypto') as typeof import('node:crypto');
+const argon2 = require('argon2') as typeof import('argon2');
 import { RunningService } from '../support/service';
 
 /**
  * Sign-in behaviour behind the uniform 401 (FR-005, FR-008, FR-025, R-004,
- * R-006): lockout, what success records, and exactly one scrypt per request.
+ * R-006): lockout, what success records, and exactly one Argon2 verification per
+ * request.
  */
 describe('sign-in', () => {
   let svc: RunningService;
@@ -59,13 +60,13 @@ describe('sign-in', () => {
     expect(Date.now() - c.last_login_at.getTime()).toBeLessThan(10_000);
   });
 
-  it('exactly one scrypt per request, on every path (R-004, R-006)', async () => {
+  it('exactly one Argon2 verification per request, on every path (R-006, 011 R-708)', async () => {
     const g = await svc.activatedOwner();
     const unset = svc.gym();
     await svc.provisionOwner(unset);
     unset.tenant.provisioningState = 'COMPLETE';
 
-    const spy = jest.spyOn(crypto, 'scrypt');
+    const spy = jest.spyOn(argon2, 'verify');
     const paths: Array<[string, () => Promise<Response>]> = [
       ['success', () => svc.signIn(g, g.secret)],
       ['wrong secret', () => svc.signIn(g, 'not the secret at all')],
@@ -85,7 +86,7 @@ describe('sign-in', () => {
       for (const [name, attempt] of paths) {
         spy.mockClear();
         await attempt();
-        expect({ name, scrypts: spy.mock.calls.length }).toEqual({ name, scrypts: 1 });
+        expect({ name, verifications: spy.mock.calls.length }).toEqual({ name, verifications: 1 });
       }
     } finally {
       spy.mockRestore();

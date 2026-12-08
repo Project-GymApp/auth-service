@@ -5,7 +5,7 @@ import { OrganizationClient } from '../clients/organization.client';
 import { DependencyUnavailable } from '../clients/http';
 import { DeliveryOutboxService } from '../messaging/delivery-outbox.service';
 import { OutboxService } from '../messaging/outbox.service';
-import { hashSecret, verifyDummy, verifySecret } from '../crypto/password';
+import { PasswordService } from '../crypto/password.service';
 import { ApiError } from '../common/error.filter';
 import type { Session } from '../common/guards/session.guard';
 import type { EmailAddress, Secret } from '../common/sensitive';
@@ -44,6 +44,7 @@ export function cannotChange(): ApiError {
 export class ChangeService {
   constructor(
     private readonly db: TenantTransaction,
+    private readonly password: PasswordService,
     private readonly people: PeopleClient,
     private readonly organization: OrganizationClient,
     private readonly deliveries: DeliveryOutboxService,
@@ -62,10 +63,10 @@ export class ChangeService {
     });
     const verifiable = credential?.passwordHash && !this.lockout.isLocked(credential.lockedUntil) ? credential.passwordHash : null;
     if (!credential || !verifiable) {
-      await verifyDummy(req.currentSecret);
+      await this.password.verifyDecoy(req.currentSecret);
       throw cannotChange();
     }
-    if (!(await verifySecret(req.currentSecret, verifiable))) {
+    if (!(await this.password.verify(req.currentSecret, verifiable))) {
       await this.db.run(t, (em) => this.lockout.recordFailure(em, credential.id));
       throw cannotChange();
     }
@@ -75,7 +76,7 @@ export class ChangeService {
     const gym = await this.organization.identity(t);
     if (!gym) throw new DependencyUnavailable('organization');
 
-    const hash = await hashSecret(req.newSecret);
+    const hash = await this.password.hash(req.newSecret);
     return this.db.run(t, async (em) => {
       // A secret set ends the run of failures and any lock with it.
       await em.update(Credential, { id: credential.id }, { passwordHash: hash, passwordChangedAt: () => 'now()', failedAttempts: 0, lockedUntil: null, updatedAt: () => 'now()' });

@@ -1,6 +1,6 @@
-import { generateKeyPairSync, randomBytes, randomUUID, scryptSync } from 'node:crypto';
+import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
 import { SignJWT, UnsecuredJWT } from 'jose';
-import { DUMMY_HASH, hashSecret, needsRehash, verifyDummy, verifySecret } from '../../src/crypto/password';
+import { PasswordService } from '../../src/crypto/password.service';
 import { newCapability, newRefreshToken, sha256, splitTenant } from '../../src/crypto/tokens';
 import { OutboxCipher } from '../../src/crypto/outbox-cipher.service';
 import { SigningKeys } from '../../src/crypto/signing-keys.service';
@@ -10,35 +10,27 @@ import { RefreshToken, Secret } from '../../src/common/sensitive';
 const pem = (bits: number) =>
   generateKeyPairSync('rsa', { modulusLength: bits }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
 
-describe('crypto: password hashing (R-004)', () => {
+describe('crypto: password hashing (011 R-708)', () => {
   const secret = new Secret('correct horse battery staple');
+  const passwords = new PasswordService();
+
+  beforeAll(() => passwords.onModuleInit());
 
   it('round-trips and refuses a wrong secret', async () => {
-    const stored = await hashSecret(secret);
-    expect(stored).toMatch(/^scrypt\$17\$8\$1\$/);
+    const stored = await passwords.hash(secret);
     expect(stored).not.toContain(secret.reveal());
-    await expect(verifySecret(secret, stored)).resolves.toBe(true);
-    await expect(verifySecret(new Secret('correct horse battery stapler'), stored)).resolves.toBe(false);
+    await expect(passwords.verify(secret, stored)).resolves.toBe(true);
+    await expect(passwords.verify(new Secret('correct horse battery stapler'), stored)).resolves.toBe(false);
   });
 
-  it('verifies a hash made with older parameters, and asks for a rehash', async () => {
-    const salt = randomBytes(16);
-    const key = scryptSync(secret.reveal(), salt, 32, { N: 2 ** 14, r: 8, p: 1 });
-    const old = `scrypt$14$8$1$${salt.toString('base64')}$${key.toString('base64')}`;
-    await expect(verifySecret(secret, old)).resolves.toBe(true);
-    expect(needsRehash(old)).toBe(true);
-    expect(needsRehash(await hashSecret(secret))).toBe(false);
+  it('refuses a malformed stored value without throwing', async () => {
+    await expect(passwords.verify(secret, 'not-a-hash')).resolves.toBe(false);
+    await expect(passwords.verify(secret, 'scrypt$17$8$1$AAAA$AAAA')).resolves.toBe(false);
   });
 
-  it('refuses a malformed or absurd stored value without throwing', async () => {
-    await expect(verifySecret(secret, 'not-a-hash')).resolves.toBe(false);
-    await expect(verifySecret(secret, 'scrypt$30$8$1$AAAA$AAAA')).resolves.toBe(false);
-  });
-
-  it('the dummy never matches and costs within 20% of a real verification', async () => {
-    const stored = await hashSecret(secret);
-    await expect(verifyDummy(secret)).resolves.toBe(false);
-    expect(needsRehash(DUMMY_HASH)).toBe(false);
+  it('the decoy never matches and costs within 20% of a real verification', async () => {
+    const stored = await passwords.hash(secret);
+    await expect(passwords.verifyDecoy(secret)).resolves.toBe(false);
 
     const time = async (f: () => Promise<unknown>) => {
       const samples: number[] = [];
@@ -49,9 +41,9 @@ describe('crypto: password hashing (R-004)', () => {
       }
       return samples.sort((a, b) => a - b)[3];
     };
-    const real = await time(() => verifySecret(secret, stored));
-    const dummy = await time(() => verifyDummy(secret));
-    expect(Math.abs(dummy - real) / real).toBeLessThan(0.2);
+    const real = await time(() => passwords.verify(secret, stored));
+    const decoy = await time(() => passwords.verifyDecoy(secret));
+    expect(Math.abs(decoy - real) / real).toBeLessThan(0.2);
   });
 });
 

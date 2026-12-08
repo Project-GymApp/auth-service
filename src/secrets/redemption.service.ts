@@ -8,7 +8,7 @@ import { OutboxService } from '../messaging/outbox.service';
 import { Metrics } from '../observability/metrics';
 import { setContextTenant } from '../observability/correlation';
 import { ApiError } from '../common/error.filter';
-import { hashSecret } from '../crypto/password';
+import { PasswordService } from '../crypto/password.service';
 import type { Capability, EmailAddress, Secret } from '../common/sensitive';
 import { CredentialsService } from '../sign-in/credentials.service';
 import { revokeRefreshTokens } from '../sessions/sessions.service';
@@ -44,6 +44,7 @@ export function invalidCapability(): ApiError {
 export class RedemptionService {
   constructor(
     private readonly db: TenantTransaction,
+    private readonly password: PasswordService,
     private readonly people: PeopleClient,
     private readonly organization: OrganizationClient,
     private readonly deliveries: DeliveryOutboxService,
@@ -73,7 +74,7 @@ export class RedemptionService {
       if (live.occasion === 'RECOVERY' && !gym) throw new DependencyUnavailable('organization');
 
       // Hashing is the slow step; keep it outside the transaction.
-      const hash = await hashSecret(req.secret);
+      const hash = await this.password.hash(req.secret);
 
       await this.db.run(t, async (em) => {
         if (!(await retireUsed(em, live.id))) throw invalidCapability();

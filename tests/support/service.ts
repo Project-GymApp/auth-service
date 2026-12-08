@@ -16,7 +16,7 @@ import type { DeliveryPayload } from '../../src/messaging/interfaces/delivery-pa
 import { Relay } from '../../src/messaging/relay.service';
 import { Metrics } from '../../src/observability/metrics';
 import { CatalogService } from '../../src/permissions/catalog.service';
-import { hashSecret } from '../../src/crypto/password';
+import { PasswordService } from '../../src/crypto/password.service';
 import { Secret } from '../../src/common/sensitive';
 import { appUrl, ownerUrl, rawClient } from './db';
 import { Stubs, type StubPerson, type StubTenant } from './stubs';
@@ -87,6 +87,7 @@ export interface Handles {
   readonly tokens: SessionTokens;
   readonly keys: SigningKeys;
   readonly cipher: OutboxCipher;
+  readonly password: PasswordService;
   readonly catalog: CatalogService;
   readonly recovery: RecoveryService;
 }
@@ -100,6 +101,7 @@ export function handles(core: INestApplicationContext, l: Listeners): Handles {
     tokens: core.get(SessionTokens),
     keys: core.get(SigningKeys),
     cipher: core.get(OutboxCipher),
+    password: core.get(PasswordService),
     catalog: l.application.get(CatalogService),
     recovery: l.application.get(RecoveryService),
   };
@@ -283,7 +285,7 @@ export class RunningService {
       gym.tenant.tenantId,
       person.userId,
       person.staffId,
-      await hashSecret(new Secret(secret)),
+      await this.w.password.hash(new Secret(secret)),
     ]);
     return { tenant: gym.tenant, owner: person, secret };
   }

@@ -93,7 +93,7 @@ describe('provisioning and activation', () => {
     expect(res.status).toBe(204);
 
     const cred = await svc.owner.query('SELECT password_hash, password_changed_at, failed_attempts FROM credentials WHERE staff_id = $1', [gym.owner.staffId]);
-    expect(cred.rows[0].password_hash).toMatch(/^scrypt\$/);
+    expect(cred.rows[0].password_hash).toMatch(/^\$argon2id\$/);
     expect(cred.rows[0].password_changed_at).not.toBeNull();
     const cap = await svc.owner.query('SELECT retired_reason FROM secret_capabilities WHERE token_hash = $1', [
       createHash('sha256').update(capability).digest(),

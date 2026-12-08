@@ -52,7 +52,7 @@ describe('contract: setting a secret through a capability', () => {
     expect(res.status).toBe(204);
     await expectConforms(res, 'post', PATH);
     const { rows } = await svc.owner.query('SELECT password_hash FROM credentials WHERE staff_id = $1', [g.owner.staffId]);
-    expect(rows[0].password_hash).toMatch(/^scrypt\$/);
+    expect(rows[0].password_hash).toMatch(/^\$argon2id\$/);
   });
 
   describe('401 invalid capability - one body for every case', () => {

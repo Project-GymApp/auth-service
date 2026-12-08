@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto';
-import { hashSecret } from '../../src/crypto/password';
 import { Secret } from '../../src/common/sensitive';
 import { RunningService, type Gym } from '../support/service';
 
@@ -36,7 +35,7 @@ describe('renewal', () => {
       owner.tenant.tenantId,
       person.userId,
       person.staffId,
-      await hashSecret(new Secret(secret)),
+      await svc.w.password.hash(new Secret(secret)),
     ]);
     return { tenant: owner.tenant, owner: person, secret };
   }
