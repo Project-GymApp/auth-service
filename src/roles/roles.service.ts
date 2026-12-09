@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
+import { isUUID } from 'class-validator';
 import { type EntityManager, In, IsNull, MoreThan } from 'typeorm';
 import { TenantTransaction } from '../database/tenant-transaction.service';
 import { OutboxService } from '../messaging/outbox.service';
@@ -35,8 +36,6 @@ export interface RoleView {
 
 type Change = 'CREATED' | 'RENAMED' | 'RECOMPOSED' | 'DEACTIVATED' | 'REACTIVATED';
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export function protectedRole(rule: string): ApiError {
   return new ApiError(409, 'protected-role', 'The owner-level role is protected', rule);
 }
@@ -51,7 +50,7 @@ export class RolesService {
 
   async list(session: Session, limit: number, cursor?: string): Promise<{ items: RoleView[]; nextCursor: string | null }> {
     const after = cursor ? Buffer.from(cursor, 'base64url').toString() : null;
-    if (after !== null && !UUID.test(after)) throw new ApiError(400, 'bad-request', 'Malformed request', undefined, ['cursor']);
+    if (after !== null && !isUUID(after, 'loose')) throw new ApiError(400, 'bad-request', 'Malformed request', undefined, ['cursor']);
     return this.db.run(session.tenantId, async (em) => {
       const rows = await em.find(Role, { where: after ? { id: MoreThan(after) } : {}, order: { id: 'ASC' }, take: limit + 1 });
       const page = rows.slice(0, limit);
@@ -129,7 +128,7 @@ export class RolesService {
 
   /** The role, or 404 - unknown and another gym's alike. `lock` takes the row for update. */
   async find(em: EntityManager, roleId: string, lock = false): Promise<Role> {
-    if (!UUID.test(roleId)) throw ApiError.notFound();
+    if (!isUUID(roleId, 'loose')) throw ApiError.notFound();
     const role = await em.findOne(Role, { where: { id: roleId }, lock: lock ? { mode: 'pessimistic_write' } : undefined });
     if (!role) throw ApiError.notFound();
     return role;

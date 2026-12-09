@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { isUUID } from 'class-validator';
 import { In, IsNull } from 'typeorm';
 import { TenantTransaction } from '../database/tenant-transaction.service';
 import { ApiError } from '../common/error.filter';
@@ -29,8 +30,6 @@ export interface AuthorizationView {
   readonly effective: string[];
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 @Injectable()
 export class AuthorizationService {
   constructor(
@@ -51,7 +50,7 @@ async function authorizationView(
   catalog: CatalogService,
   permissions: EffectivePermissionsService,
 ): Promise<AuthorizationView> {
-  if (!UUID.test(staffId)) throw ApiError.notFound();
+  if (!isUUID(staffId, 'loose')) throw ApiError.notFound();
   const staff = staffId.toLowerCase();
   return db.run(session.tenantId, async (em) => {
     const known =

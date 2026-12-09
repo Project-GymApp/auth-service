@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { isUUID } from 'class-validator';
 import { type EntityManager, type EntityTarget, IsNull, type ObjectLiteral } from 'typeorm';
 import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { TenantTransaction } from '../database/tenant-transaction.service';
@@ -24,8 +25,6 @@ import { StaffRole } from './entities/staff-role.entity';
  * locked before holders are counted, so two concurrent removals of the last
  * two holders cannot both succeed (research R-012).
  */
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 @Injectable()
 export class AssignmentsService {
   constructor(
@@ -48,7 +47,7 @@ export class AssignmentsService {
   }
 
   async removeRole(session: Session, staffId: string, roleId: string): Promise<void> {
-    if (!UUID.test(staffId)) throw ApiError.notFound();
+    if (!isUUID(staffId, 'loose')) throw ApiError.notFound();
     const staff = staffId.toLowerCase();
     await this.db.run(session.tenantId, async (em) => {
       const role = await this.roles.find(em, roleId, true); // locks the role row
@@ -76,7 +75,7 @@ export class AssignmentsService {
 
   async revoke(session: Session, staffId: string, code: string): Promise<void> {
     const { ids } = await this.catalog.resolve([code]);
-    if (!ids.length || !UUID.test(staffId)) throw ApiError.notFound();
+    if (!ids.length || !isUUID(staffId, 'loose')) throw ApiError.notFound();
     const staff = staffId.toLowerCase();
     await this.db.run(session.tenantId, async (em) => {
       const { affected } = await em.update(
@@ -100,7 +99,7 @@ export class AssignmentsService {
 
   /** C4 before anything is written. */
   private async confirm(session: Session, staffId: string): Promise<string> {
-    if (!UUID.test(staffId)) throw ApiError.notFound();
+    if (!isUUID(staffId, 'loose')) throw ApiError.notFound();
     return (await this.credentials.confirmStaff(session.tenantId, staffId.toLowerCase())).staffId;
   }
 

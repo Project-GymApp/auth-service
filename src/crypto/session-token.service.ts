@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { SignJWT, jwtVerify, type JWTHeaderParameters } from 'jose';
-import { z } from 'zod';
+import { parseAs } from '../common/validation/parse-as';
+import { SessionClaimsDto } from './dto/session-claims.dto';
 import type { SessionClaims } from './interfaces/session-claims.interface';
 import type { VerifiedSession } from './interfaces/verified-session.interface';
 import type { SigningKeys } from './signing-keys.service';
@@ -14,17 +15,6 @@ import type { SigningKeys } from './signing-keys.service';
  */
 export const ISSUER = 'virtue-auth';
 const ALG = 'RS256';
-
-const claimsSchema = z.object({
-  iss: z.literal(ISSUER),
-  sub: z.string().uuid(),
-  tenant: z.string().uuid(),
-  staff: z.string().uuid(),
-  perms: z.array(z.string()),
-  iat: z.number().int(),
-  exp: z.number().int(),
-  jti: z.string().min(1),
-});
 
 export class SessionTokens {
   constructor(
@@ -58,7 +48,7 @@ export class SessionTokens {
     // A service token is never a session (FR-104). It lacks `tenant` anyway;
     // refusing on token_use too means that does not rest on an accident.
     if (payload.token_use !== undefined) throw new Error('not a session');
-    const c = claimsSchema.parse(payload);
+    const c = parseAs(SessionClaimsDto, payload);
     return { tenantId: c.tenant, userId: c.sub, staffId: c.staff, perms: c.perms, jti: c.jti, exp: c.exp };
   }
 }

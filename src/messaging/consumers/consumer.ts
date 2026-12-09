@@ -1,12 +1,13 @@
-import { z } from 'zod';
 import type { EntityManager } from 'typeorm';
 import type { TenantTransaction } from '../../database/tenant-transaction.service';
 import { contextFrom, runWithContext, setContextTenant } from '../../observability/correlation';
 import { Logger, errorCode } from '../../observability/logging';
+import { parseAs } from '../../common/validation/parse-as';
 import type { Broker } from '../broker.service';
 import type { Consumed } from '../interfaces/consumed.interface';
 import type { ConsumerOptions } from '../interfaces/consumer-options.interface';
 import type { Verdict } from '../interfaces/verdict.interface';
+import { EnvelopeDto } from '../dto/envelope.dto';
 
 /**
  * The consumer base (research R-011, FR-080).
@@ -21,27 +22,16 @@ import type { Verdict } from '../interfaces/verdict.interface';
  * - Every handler is a conditional update or a delete, so a redelivery
  *   changes nothing. There is no processed-events table.
  */
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-const envelope = z
-  .object({
-    eventId: z.string().min(1),
-    eventType: z.string().min(1),
-    tenantId: z.string().regex(UUID),
-    traceparent: z.string().optional(),
-    payload: z.record(z.unknown()),
-  })
-  .passthrough();
-
-export class Consumer<S extends z.ZodTypeAny> {
+export class Consumer<P> {
   private readonly log: Logger;
 
   constructor(
     private readonly broker: Broker,
     private readonly db: TenantTransaction,
     readonly queue: string,
-    private readonly payloadSchema: S,
-    private readonly handler: (em: EntityManager, event: Consumed<z.infer<S>>) => Promise<void>,
+    /** Reads the payload, throwing when it is malformed. */
+    private readonly readPayload: (payload: Record<string, unknown>) => P,
+    private readonly handler: (em: EntityManager, event: Consumed<P>) => Promise<void>,
     private readonly options: ConsumerOptions = { attempts: 3, retryDelayMs: 1000 },
   ) {
     this.log = new Logger(`consumer ${queue}`);
@@ -59,19 +49,19 @@ export class Consumer<S extends z.ZodTypeAny> {
     } catch {
       return this.deadLetter('not JSON');
     }
-    const env = envelope.safeParse(raw);
-    if (!env.success) return this.deadLetter('no resolvable tenant or malformed envelope');
-    const payload = this.payloadSchema.safeParse(env.data.payload);
-    if (!payload.success) return this.deadLetter('malformed payload', env.data.tenantId, env.data.eventType);
+    const env = attempt(() => parseAs(EnvelopeDto, raw));
+    if (!env) return this.deadLetter('no resolvable tenant or malformed envelope');
+    const payload = attempt(() => this.readPayload(env.payload));
+    if (payload === undefined) return this.deadLetter('malformed payload', env.tenantId, env.eventType);
 
-    const event: Consumed<z.infer<S>> = {
-      eventId: env.data.eventId,
-      eventType: env.data.eventType,
-      tenantId: env.data.tenantId.toLowerCase(),
-      payload: payload.data,
+    const event: Consumed<P> = {
+      eventId: env.eventId,
+      eventType: env.eventType,
+      tenantId: env.tenantId.toLowerCase(),
+      payload,
     };
 
-    return runWithContext(contextFrom(env.data.traceparent), async () => {
+    return runWithContext(contextFrom(env.traceparent), async () => {
       setContextTenant(event.tenantId);
       for (let attempt = 1; ; attempt++) {
         try {
@@ -96,5 +86,14 @@ export class Consumer<S extends z.ZodTypeAny> {
   private deadLetter(reason: string, tenantId?: string, eventType?: string): Verdict {
     this.log.warn('dead-lettering message', { detail: reason, tenantId, eventType });
     return 'dead-letter';
+  }
+}
+
+/** The parsed value, or undefined when it does not validate. */
+function attempt<T>(parse: () => T): T | undefined {
+  try {
+    return parse();
+  } catch {
+    return undefined;
   }
 }

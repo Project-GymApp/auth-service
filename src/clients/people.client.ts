@@ -1,5 +1,6 @@
-import { z } from 'zod';
 import type { EmailAddress } from '../common/sensitive';
+import { LoginIdentityDto } from './dto/login-identity.dto';
+import { StaffActiveDto } from './dto/staff-active.dto';
 import { DependencyUnavailable, type HttpClient } from './http';
 
 /**
@@ -12,18 +13,6 @@ import { DependencyUnavailable, type HttpClient } from './http';
  * Every response is validated: an answer of the wrong shape is treated as no
  * answer, never as a guess.
  */
-const loginIdentity = z.union([
-  z.object({
-    found: z.literal(true),
-    userId: z.string().uuid(),
-    staffId: z.string().uuid().nullable(),
-    staffStatus: z.string().nullable(),
-  }),
-  z.object({ found: z.literal(false) }).passthrough(),
-]);
-
-const staffActive = z.object({ staffId: z.string().uuid(), userId: z.string().uuid(), active: z.boolean() });
-
 export type LoginIdentity =
   | { found: true; userId: string; staffId: string | null; staffStatus: string | null }
   | { found: false };
@@ -38,9 +27,8 @@ export class PeopleClient {
     const res = await this.http.request('POST', '/internal/v1/people/resolve-login', {
       body: JSON.stringify({ tenantId, email: email.reveal() }),
     });
-    const parsed = res.status === 200 ? loginIdentity.safeParse(res.body) : undefined;
-    if (!parsed?.success) throw new DependencyUnavailable('people');
-    return parsed.data.found ? parsed.data : { found: false };
+    const p = this.http.readOk(res, LoginIdentityDto);
+    return p.found ? { found: true, userId: p.userId!, staffId: p.staffId ?? null, staffStatus: p.staffStatus ?? null } : { found: false };
   }
 
   /** C4. 404 means not found or not in this tenant - one answer for both. */
@@ -49,8 +37,8 @@ export class PeopleClient {
       headers: { 'X-Virtue-Tenant-Id': tenantId },
     });
     if (res.status === 404) return { found: false };
-    const parsed = res.status === 200 ? staffActive.safeParse(res.body) : undefined;
-    if (!parsed?.success || parsed.data.staffId !== staffId) throw new DependencyUnavailable('people');
-    return { found: true, userId: parsed.data.userId, active: parsed.data.active };
+    const p = this.http.readOk(res, StaffActiveDto);
+    if (p.staffId !== staffId) throw new DependencyUnavailable('people');
+    return { found: true, userId: p.userId, active: p.active };
   }
 }

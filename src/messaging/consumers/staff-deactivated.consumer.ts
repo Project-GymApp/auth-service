@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import type { EntityManager } from 'typeorm';
 import type { TenantTransaction } from '../../database/tenant-transaction.service';
 import type { Broker } from '../broker.service';
@@ -7,6 +6,8 @@ import type { ConsumerOptions } from '../interfaces/consumer-options.interface';
 import type { OutboxService } from '../outbox.service';
 import { revokeRefreshTokens } from '../../sessions/sessions.service';
 import { Credential } from '../../sign-in/entities/credential.entity';
+import { StaffDeactivatedPayloadDto } from '../dto/staff-deactivated-payload.dto';
+import { parseAs } from '../../common/validation/parse-as';
 import { Consumer } from './consumer';
 
 /**
@@ -19,9 +20,7 @@ import { Consumer } from './consumer';
  * second audit record. An employee who never held a credential is normal and
  * acknowledged as nothing to do.
  */
-const payload = z.object({ staffId: z.string().uuid() }).passthrough();
-
-async function onStaffDeactivated(outbox: OutboxService, em: EntityManager, event: Consumed<z.infer<typeof payload>>): Promise<void> {
+async function onStaffDeactivated(outbox: OutboxService, em: EntityManager, event: Consumed<StaffDeactivatedPayloadDto>): Promise<void> {
   const staffId = event.payload.staffId.toLowerCase();
 
   const revoked = await revokeRefreshTokens(em, { staffId }, 'STAFF_DEACTIVATED');
@@ -46,5 +45,5 @@ async function onStaffDeactivated(outbox: OutboxService, em: EntityManager, even
 }
 
 export function staffDeactivatedConsumer(broker: Broker, db: TenantTransaction, outbox: OutboxService, options?: ConsumerOptions) {
-  return new Consumer(broker, db, 'auth.people.staff-deactivated', payload, (em, event) => onStaffDeactivated(outbox, em, event), options);
+  return new Consumer(broker, db, 'auth.people.staff-deactivated', (p) => parseAs(StaffDeactivatedPayloadDto, p), (em, event) => onStaffDeactivated(outbox, em, event), options);
 }

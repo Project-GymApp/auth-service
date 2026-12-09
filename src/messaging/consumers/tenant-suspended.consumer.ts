@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import type { EntityManager } from 'typeorm';
 import type { TenantTransaction } from '../../database/tenant-transaction.service';
 import type { Broker } from '../broker.service';
@@ -16,9 +15,7 @@ import { Consumer } from './consumer';
  * records the suspension: sign-in and renewal refuse because C7a and C7 say
  * so, not because this service remembers.
  */
-const payload = z.object({}).passthrough();
-
-async function onTenantSuspended(outbox: OutboxService, em: EntityManager, event: Consumed<z.infer<typeof payload>>): Promise<void> {
+async function onTenantSuspended(outbox: OutboxService, em: EntityManager, event: Consumed<Record<string, unknown>>): Promise<void> {
   // Row-level security scopes `{}` to this tenant.
   const revoked = await revokeRefreshTokens(em, {}, 'TENANT_SUSPENDED');
   if (revoked.some((r) => r.live)) {
@@ -32,5 +29,5 @@ async function onTenantSuspended(outbox: OutboxService, em: EntityManager, event
 }
 
 export function tenantSuspendedConsumer(broker: Broker, db: TenantTransaction, outbox: OutboxService, options?: ConsumerOptions) {
-  return new Consumer(broker, db, 'auth.organization.tenant-suspended', payload, (em, event) => onTenantSuspended(outbox, em, event), options);
+  return new Consumer(broker, db, 'auth.organization.tenant-suspended', (p) => p, (em, event) => onTenantSuspended(outbox, em, event), options);
 }

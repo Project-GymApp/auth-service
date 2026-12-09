@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import amqplib, { type Channel, type ChannelModel } from 'amqplib';
 import { issueCapability } from '../../src/secrets/capabilities';
 import { Consumer } from '../../src/messaging/consumers/consumer';
-import { z } from 'zod';
 import { RunningService, type Gym } from '../support/service';
 import { waitFor } from '../support/wait';
 
@@ -183,7 +182,7 @@ describe('offboarding', () => {
   it('a handler that keeps failing is retried, then dead-lettered rather than dropped; one that recovers is acked', async () => {
     const body = Buffer.from(JSON.stringify(envelope('people.staff.deactivated', randomUUID(), { staffId: randomUUID() })));
     let calls = 0;
-    const failing = new Consumer(svc.w.broker, svc.w.db, 'unused', z.object({}).passthrough(), async () => {
+    const failing = new Consumer(svc.w.broker, svc.w.db, 'unused', (p) => p, async () => {
       calls++;
       throw new Error('database unavailable');
     }, { attempts: 3, retryDelayMs: 10 });
@@ -191,7 +190,7 @@ describe('offboarding', () => {
     expect(calls).toBe(3);
 
     calls = 0;
-    const flaky = new Consumer(svc.w.broker, svc.w.db, 'unused', z.object({}).passthrough(), async () => {
+    const flaky = new Consumer(svc.w.broker, svc.w.db, 'unused', (p) => p, async () => {
       if (++calls === 1) throw new Error('transient');
     }, { attempts: 3, retryDelayMs: 10 });
     await expect(flaky.handle(body)).resolves.toBe('ack');

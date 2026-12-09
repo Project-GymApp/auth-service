@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { HttpService } from '@nestjs/axios';
 import { DependencyUnavailable, HttpClient } from '../../src/clients/http';
 import { OrganizationClient } from '../../src/clients/organization.client';
 import { PeopleClient } from '../../src/clients/people.client';
@@ -18,8 +19,8 @@ describe('contract: consumed calls', () => {
 
   beforeAll(async () => {
     stubs = await Stubs.start();
-    people = new PeopleClient(new HttpClient('people', stubs.peopleUrl, 300));
-    org = new OrganizationClient(new HttpClient('organization', stubs.organizationUrl, 300));
+    people = new PeopleClient(new HttpClient('people', new HttpService(), stubs.peopleUrl, 300));
+    org = new OrganizationClient(new HttpClient('organization', new HttpService(), stubs.organizationUrl, 300));
   });
 
   afterAll(() => stubs.stop());

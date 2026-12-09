@@ -1,5 +1,6 @@
-import { z } from 'zod';
-import { DependencyUnavailable, type HttpClient } from './http';
+import { TenantIdentityDto } from './dto/tenant-identity.dto';
+import { TenantStatusDto } from './dto/tenant-status.dto';
+import type { HttpClient } from './http';
 
 /**
  * Organization C7, C7a and C18 (001 synchronous-apis.md).
@@ -7,12 +8,6 @@ import { DependencyUnavailable, type HttpClient } from './http';
  * Issuance needs `status = ACTIVE` and `provisioningState = COMPLETE`
  * (FR-216); `usable` reports exactly that.
  */
-const tenantStatus = z
-  .object({ tenantId: z.string().uuid(), status: z.string(), provisioningState: z.string() })
-  .passthrough();
-
-const tenantIdentity = z.object({ tenantId: z.string().uuid(), name: z.string().min(1), slug: z.string() }).passthrough();
-
 export interface TenantStatus {
   readonly tenantId: string;
   readonly status: string;
@@ -44,18 +39,14 @@ export class OrganizationClient {
   async identity(tenantId: string): Promise<TenantIdentity | null> {
     const res = await this.http.request('GET', `/internal/v1/tenants/${encodeURIComponent(tenantId)}/identity`);
     if (res.status === 404) return null;
-    const parsed = res.status === 200 ? tenantIdentity.safeParse(res.body) : undefined;
-    if (!parsed?.success) throw new DependencyUnavailable('organization');
-    const { name, slug } = parsed.data;
-    return { tenantId: parsed.data.tenantId, name, slug };
+    const { tenantId: id, name, slug } = this.http.readOk(res, TenantIdentityDto);
+    return { tenantId: id, name, slug };
   }
 
   private async statusAt(path: string): Promise<TenantStatus | null> {
     const res = await this.http.request('GET', path);
     if (res.status === 404) return null;
-    const parsed = res.status === 200 ? tenantStatus.safeParse(res.body) : undefined;
-    if (!parsed?.success) throw new DependencyUnavailable('organization');
-    const { tenantId, status, provisioningState } = parsed.data;
+    const { tenantId, status, provisioningState } = this.http.readOk(res, TenantStatusDto);
     return { tenantId, status, provisioningState, usable: status === 'ACTIVE' && provisioningState === 'COMPLETE' };
   }
 }

@@ -1,3 +1,7 @@
+import type { HttpService } from '@nestjs/axios';
+import type { ClassConstructor } from 'class-transformer';
+import { firstValueFrom } from 'rxjs';
+import { parseAs } from '../common/validation/parse-as';
 import { outboundTraceparent } from '../observability/correlation';
 
 /**
@@ -30,6 +34,7 @@ export class HttpClient {
    */
   constructor(
     private readonly name: string,
+    private readonly http: HttpService,
     private readonly baseUrl: string,
     private readonly timeoutMs: number,
     private readonly authorize?: () => Promise<string>,
@@ -41,32 +46,52 @@ export class HttpClient {
     opts: { headers?: Record<string, string>; body?: string } = {},
   ): Promise<HttpResponse> {
     const bearer: Record<string, string> = this.authorize ? { authorization: `Bearer ${await this.authorize()}` } : {};
-    let res: Response;
+    let status: number;
+    let text: string;
     try {
-      res = await fetch(new URL(path, this.baseUrl), {
-        method,
-        headers: {
-          ...bearer,
-          accept: 'application/json',
-          traceparent: outboundTraceparent(),
-          ...(opts.body !== undefined ? { 'content-type': 'application/json' } : {}),
-          ...opts.headers,
-        },
-        body: opts.body,
-        signal: AbortSignal.timeout(this.timeoutMs),
-      });
+      const res = await firstValueFrom(
+        this.http.request<string>({
+          method,
+          url: new URL(path, this.baseUrl).toString(),
+          headers: {
+            ...bearer,
+            accept: 'application/json',
+            traceparent: outboundTraceparent(),
+            ...(opts.body !== undefined ? { 'content-type': 'application/json' } : {}),
+            ...opts.headers,
+          },
+          data: opts.body,
+          // The body is read as text and parsed here, so an answer that is not JSON stays a failure.
+          responseType: 'text',
+          // A status is an answer to classify, never an exception (011 R-711).
+          validateStatus: () => true,
+          // The whole-request deadline; axios's own `timeout` is a socket-idle timer.
+          signal: AbortSignal.timeout(this.timeoutMs),
+        }),
+      );
+      status = res.status;
+      text = res.data;
     } catch {
       throw new DependencyUnavailable(this.name);
     }
-    if (res.status >= 500) throw new DependencyUnavailable(this.name);
+    if (status >= 500) throw new DependencyUnavailable(this.name);
     let body: unknown;
     try {
-      const text = await res.text();
       body = text ? JSON.parse(text) : undefined;
     } catch {
       // A provider answering with something other than JSON is not answering.
       throw new DependencyUnavailable(this.name);
     }
-    return { status: res.status, body };
+    return { status, body };
+  }
+
+  /** A 200 answer read as `dto`; anything else - another status, the wrong shape - is the provider failing. */
+  readOk<T extends object>(res: HttpResponse, dto: ClassConstructor<T>): T {
+    if (res.status !== 200) throw new DependencyUnavailable(this.name);
+    try {
+      return parseAs(dto, res.body);
+    } catch {
+      throw new DependencyUnavailable(this.name);
+    }
   }
 }

@@ -1,8 +1,8 @@
+import { isUUID } from 'class-validator';
 import { Body, Controller, HttpCode, Param, Put } from '@nestjs/common';
 import { ApiError } from '../common/error.filter';
 import { RequiresScope } from '../common/guards/service-token.guard';
 import { EmailAddress } from '../common/sensitive';
-import { UUID } from '../common/validation';
 import { ProvisionOwnerDto } from '../provisioning/dto/provision-owner.dto';
 import { ProvisioningService } from '../provisioning/provisioning.service';
 
@@ -23,7 +23,7 @@ export class OwnerAccessController {
     @Param('tenantId') tenantId: string,
     @Body() body: ProvisionOwnerDto,
   ): Promise<{ credentialId: string; roleId: string; activationExpiresAt: string }> {
-    if (!UUID.test(tenantId)) throw ApiError.notFound();
+    if (!isUUID(tenantId, 'loose')) throw ApiError.notFound();
     const result = await this.provisioning.provisionOwner({
       tenantId: tenantId.toLowerCase(),
       staffId: body.staffId.toLowerCase(),
