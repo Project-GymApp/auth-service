@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { RunningService, type Gym } from '../support/service';
 
 /**
- * One person, one address, employed at two gyms (US5 AS-4, AS-5, AS-6;
- * FR-003 is per tenant). Two credentials, two secrets; each sign-in is bound
+ * One person, one address, employed at two gyms; the
+ * address is unique per tenant only. Two credentials, two secrets; each sign-in is bound
  * to the gym it named and verifies only against that gym's record.
  */
 describe('isolation: the same address at two gyms', () => {

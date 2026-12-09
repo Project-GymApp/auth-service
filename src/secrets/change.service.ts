@@ -2,13 +2,14 @@ import { Injectable } from '@nestjs/common';
 import { TenantTransaction } from '../database/tenant-transaction.service';
 import { PeopleClient } from '../clients/people.client';
 import { OrganizationClient } from '../clients/organization.client';
-import { DependencyUnavailable } from '../clients/http';
+import { DependencyUnavailable } from '../clients/errors/dependency-unavailable';
 import { DeliveryOutboxService } from '../messaging/delivery-outbox.service';
 import { OutboxService } from '../messaging/outbox.service';
 import { PasswordService } from '../crypto/password.service';
-import { ApiError } from '../common/error.filter';
-import type { Session } from '../common/guards/session.guard';
-import type { EmailAddress, Secret } from '../common/sensitive';
+import { ApiError } from '../common/errors/api-error';
+import type { Session } from '../common/interfaces/session.interface';
+import type { EmailAddress } from '../common/sensitive/email-address';
+import type { Secret } from '../common/sensitive/secret';
 import { revokeRefreshTokens, SessionsService } from '../sessions/sessions.service';
 import { Credential } from '../sign-in/entities/credential.entity';
 import type { TokenPair } from '../sessions/interfaces/token-pair.interface';
@@ -16,11 +17,11 @@ import { CredentialsService } from '../sign-in/credentials.service';
 import { LockoutService } from '../sign-in/lockout.service';
 
 /**
- * Self-service change (FR-018, research R-008, R-015).
+ * Self-service change.
  *
  * The caller proves they know the current secret; failures count toward the
  * same lockout as sign-in, so a stolen session cannot be used to guess it.
- * The address they give must resolve through C1 to the session's own person:
+ * The address they give must resolve through People to the session's own person:
  * it is where the password-changed notice goes, and this service stores none.
  *
  * Then one transaction: the new hash, every refresh token of the caller
@@ -28,7 +29,7 @@ import { LockoutService } from '../sign-in/lockout.service';
  * else stops renewing - and the notices plus PASSWORD_CHANGED.
  *
  * It acts only on the session's own subject. No operation sets anyone else's
- * secret (FR-019).
+ * secret.
  */
 interface ChangeRequest {
   readonly currentSecret: Secret;
@@ -101,7 +102,7 @@ export class ChangeService {
         to: req.email,
         variables: { gymName: gym.name, changedAt: new Date().toISOString() },
       });
-      // The caller stays signed in here; every other session stops renewing (R-015).
+      // The caller stays signed in here; every other session stops renewing.
       return this.sessions.issue(em, { tenantId: t, userId: session.userId, staffId: session.staffId });
     });
   }

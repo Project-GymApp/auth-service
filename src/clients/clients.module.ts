@@ -11,9 +11,8 @@ import { PeopleClient } from './people.client';
 type Config = ConfigService<AppConfig, true>;
 
 /**
- * One HttpClient per consumed provider, over Nest's HttpService (011 R-711),
- * each with the same fixed timeout (research R-016), and each presenting a service token for that provider
- * (001 C21, FR-105).
+ * One HttpClient per consumed provider, over Nest's HttpService,
+ * each with the same fixed timeout, and each presenting a service token for that provider.
  */
 @Module({
   imports: [CryptoModule, HttpModule],

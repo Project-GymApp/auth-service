@@ -1,9 +1,10 @@
 import amqplib, { type Channel, type ChannelModel } from 'amqplib';
 import type { Client } from 'pg';
-import { Sensitive } from '../../src/common/sensitive';
+import { Sensitive } from '../../src/common/sensitive/sensitive';
 
 /**
- * The machinery behind FR-004 and SC-003-SC-006.
+ * The machinery behind the secrets suite: no secret, capability or address
+ * ever reaches a log, a stored row or a message it should not.
  *
  * Records every sensitive value a scenario introduces - passwords,
  * capabilities, refresh tokens, email addresses - then searches everywhere
@@ -75,7 +76,7 @@ export class SecretsHarness {
 
   /**
    * After the relay drains, the delivery outbox holds nothing for the tenants
-   * the scenario touched (R-009, SC-005). Scoped by tenant because a reused
+   * the scenario touched. Scoped by tenant because a reused
    * test database can hold other runs' rows, sealed under other keys.
    */
   async assertDeliveryOutboxEmpty(owner: Client, where: string, tenantIds: string[]): Promise<void> {
@@ -123,7 +124,7 @@ export class SecretsHarness {
    * Fails naming each secret's first characters and where it surfaced.
    *
    * A message to `notification`/`message.send` legitimately carries the address
-   * and capability: it is the delivery request, read only by 005. A scenario
+   * and capability: it is the delivery request, read only by Notification. A scenario
    * excludes it by passing `allow`, never by default.
    */
   assertClean(where: string, opts: { allow?: (capturedWhere: string) => boolean } = {}): void {

@@ -10,19 +10,20 @@ import { GRANTS } from './grants';
 import { ClientAssertion } from './entities/client-assertion.entity';
 
 /**
- * OAuth 2.0 client credentials with a private_key_jwt assertion (001 C21,
- * RFC 6749 §4.4, RFC 7523), spec FR-103.
+ * OAuth 2.0 client credentials with a private_key_jwt assertion (RFC 6749
+ * §4.4, RFC 7523).
  *
  *   grant type and assertion type -> 400 invalid_request / unsupported_grant_type
  *   assertion: known client and kid, RS256 signature, iss = sub = client,
  *     aud = this endpoint, unexpired, iat-to-exp at most 60 s, a jti
  *                                  -> otherwise 401 invalid_client
  *   jti not seen before             -> otherwise 401 invalid_client (replay)
- *   audience and every scope in C21's table for this client
+ *   audience and every scope in the grants table for this client
  *                                  -> otherwise 403 invalid_scope
  *
- * Answers are RFC 6749's shape, not 001's problem details, so standard
- * clients - Spring Security's in 002 and 003 - work unchanged.
+ * Answers are RFC 6749's shape, not the platform's problem details, so
+ * standard clients - Spring Security's in Organization and People - work
+ * unchanged.
  */
 export const ASSERTION_TYPE = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer';
 const MAX_ASSERTION_LIFETIME_S = 60;

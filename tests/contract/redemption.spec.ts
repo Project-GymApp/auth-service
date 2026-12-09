@@ -3,8 +3,7 @@ import { RunningService, type Gym } from '../support/service';
 import { expectConforms } from '../support/openapi';
 
 /**
- * POST /api/v1/auth/secret against openapi/auth.yaml (FR-009, FR-010,
- * FR-017, FR-020, research R-008).
+ * POST /api/v1/auth/secret against openapi/auth.yaml.
  *
  * Every refusal of the capability - used, expired, superseded, unknown, or the
  * address not its own person's - is one 401 with one body.

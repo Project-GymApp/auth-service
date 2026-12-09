@@ -1,7 +1,7 @@
 import { IsArray, IsInt, IsNotEmpty, IsString, IsUUID } from 'class-validator';
 
 /**
- * An access token's claims as tokens.md fixes them. `iss` is not here: the
+ * An access token's claims, exactly as the platform fixes them. `iss` is not here: the
  * verifier already pins it.
  */
 export class SessionClaimsDto {

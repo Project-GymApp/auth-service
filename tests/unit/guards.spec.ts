@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { Controller, Get, type INestApplication, Module, UseGuards } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
-import { ErrorFilter } from '../../src/common/error.filter';
+import { ApiErrorFilter } from '../../src/common/filters/api-error.filter';
 import { SessionTokens } from '../../src/crypto/session-token.service';
 import { SigningKeys } from '../../src/crypto/signing-keys.service';
 import { correlationMiddleware } from '../../src/observability/correlation';
@@ -13,8 +13,7 @@ import { PermissionGuard, RequiresPermission } from '../../src/common/guards/per
 import { SessionGuard } from '../../src/common/guards/session.guard';
 
 /**
- * The three guards through a real Nest pipeline (FR-061, FR-087,
- * tokens.md *What services must do*). Every later endpoint relies on them.
+ * The three guards through a real Nest pipeline. Every later endpoint relies on them.
  */
 const pem = () =>
   generateKeyPairSync('rsa', { modulusLength: 3072 }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
@@ -55,7 +54,7 @@ describe('guards', () => {
     class TestModule {}
     app = await NestFactory.create(TestModule, { logger: false });
     app.use(correlationMiddleware);
-    app.useGlobalFilters(new ErrorFilter());
+    app.useGlobalFilters(new ApiErrorFilter());
     await app.listen(0);
     base = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}/t`;
   });

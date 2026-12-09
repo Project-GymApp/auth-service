@@ -11,11 +11,11 @@ import { parseAs } from '../../common/validation/parse-as';
 import { Consumer } from './consumer';
 
 /**
- * `people.staff.deactivated` (FR-006, FR-039, 001 FR-221b, research R-011).
+ * `people.staff.deactivated`.
  *
  * Revokes the employee's live refresh tokens and destroys their credential;
  * the database cascades the destruction to their secret-setting capabilities.
- * Their current access token runs out within its stated lifetime (FR-038).
+ * Their current access token runs out within its stated lifetime.
  * Notices are written only when rows changed, so a redelivery produces no
  * second audit record. An employee who never held a credential is normal and
  * acknowledged as nothing to do.

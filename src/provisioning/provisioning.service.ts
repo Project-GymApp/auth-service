@@ -5,23 +5,23 @@ import { TenantTransaction } from '../database/tenant-transaction.service';
 import { OrganizationClient } from '../clients/organization.client';
 import { DeliveryOutboxService } from '../messaging/delivery-outbox.service';
 import { OutboxService } from '../messaging/outbox.service';
-import { ApiError } from '../common/error.filter';
-import type { EmailAddress } from '../common/sensitive';
+import { ApiError } from '../common/errors/api-error';
+import type { EmailAddress } from '../common/sensitive/email-address';
 import { issueCapability } from '../secrets/capabilities';
 import { Role } from '../roles/entities/role.entity';
 import { StaffRole } from '../staff/entities/staff-role.entity';
 import { CredentialsService } from '../sign-in/credentials.service';
 
 /**
- * Provisioning step 4 (FR-053, FR-058-FR-061, 001 FR-215).
+ * Provisioning step 4.
  *
- * People (C4) and Organization (C18) are asked first, outside any
+ * People and Organization are asked first, outside any
  * transaction. Then one transaction: credential, protected role, assignment -
  * each created or kept - a fresh activation capability that supersedes any
  * earlier one, and the ACTIVATION delivery request. A retry with the same
- * inputs reaches the same state with no duplicates and no error (FR-059).
+ * inputs reaches the same state with no duplicates and no error.
  *
- * The credential has no secret; none is accepted or returned (FR-011). The
+ * The credential has no secret; none is accepted or returned. The
  * address and display name go only into the encrypted delivery request.
  */
 export const PROTECTED_ROLE_NAME = 'Dueño';
@@ -63,7 +63,7 @@ export class ProvisioningService {
       const credential = await this.credentials.ensureCredential(em, staff);
 
       // The arbiter is the one-per-tenant index, so a retry keeps the existing
-      // role even if the gym has since renamed it (FR-055).
+      // role even if the gym has since renamed it.
       await em.createQueryBuilder().insert().into(Role).values({ tenantId: req.tenantId, name: PROTECTED_ROLE_NAME, protected: true }).orIgnore().execute();
       const role = await em.findOne(Role, { select: { id: true }, where: { protected: true } });
       // Nothing went in and there is no protected role: an ordinary role already holds the name.

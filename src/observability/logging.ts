@@ -1,23 +1,14 @@
 import { currentContext } from './correlation';
+import type { LogContext } from './interfaces/log-context.interface';
 
 /**
- * Structured logging carrying tenant and correlation id on every line
- * (FR-091), with request bodies never logged.
+ * Structured logging carrying tenant and correlation id on every line, with request bodies never logged.
  *
  * Secret material lives only in the redacting types (sensitive.ts), so this
  * logger cannot leak one even if handed it. It also drops any field not on the
  * list below: belt and braces, because a logger is the likeliest route for a
  * password or capability to escape.
  */
-export interface LogContext {
-  readonly tenantId?: string;
-  readonly outcome?: string;
-  readonly failureClass?: string;
-  readonly detail?: string;
-  readonly eventType?: string;
-  readonly attempt?: number;
-}
-
 /** Anything not on this list is dropped rather than trusted. */
 const ALLOWED: ReadonlyArray<keyof LogContext> = [
   'tenantId',

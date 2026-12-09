@@ -3,7 +3,7 @@ import type { Response } from 'express';
 import { TokenService } from './token.service';
 
 /**
- * POST /internal/v1/oauth/token (001 C21). No session: the client assertion
+ * POST /internal/v1/oauth/token. No session: the client assertion
  * is the authority. Answers RFC 6749's shape itself - including its errors -
  * so the problem-details filter never rewrites them, and is never cached.
  */

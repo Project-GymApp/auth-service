@@ -1,7 +1,7 @@
 import { RunningService, type Gym } from '../support/service';
 
 /**
- * SC-008, US8 AS-4, AS-6, FR-014, research R-008: every recovery request
+ * Every recovery request
  * answers alike - registered or not, a client, a former employee, an unknown
  * gym, a rate-limited repeat, People or Organization or the broker down - in
  * status, headers, body and time. The answer is sent before any work starts,

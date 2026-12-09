@@ -1,7 +1,7 @@
 import { IsBoolean, IsString, IsUUID, ValidateIf } from 'class-validator';
 
 /**
- * People C1. `found: false` is an answer and carries nothing else that is read;
+ * People's resolve-login answer. `found: false` is an answer and carries nothing else that is read;
  * `found: true` names the user, and the staff profile and its status, each of
  * which is present but may be null.
  */

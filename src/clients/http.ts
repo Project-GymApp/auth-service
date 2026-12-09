@@ -3,33 +3,22 @@ import type { ClassConstructor } from 'class-transformer';
 import { firstValueFrom } from 'rxjs';
 import { parseAs } from '../common/validation/parse-as';
 import { outboundTraceparent } from '../observability/correlation';
+import { DependencyUnavailable } from './errors/dependency-unavailable';
+import type { HttpResponse } from './interfaces/http-response.interface';
 
 /**
- * The one HTTP client for consumed contracts (research R-016).
+ * The one HTTP client for consumed contracts.
  *
- * A fixed timeout, no retries, and no request proceeds on a failure (FR-071):
+ * A fixed timeout, no retries, and no request proceeds on a failure:
  * a timeout, a refused connection or a 5xx is DependencyUnavailable, which
  * each caller turns into its own refusal - a uniform 401 at sign-in, a 503
  * elsewhere. The person or operator retries; every operation is safe to repeat.
  *
  * Nothing about the request or response body is ever put in an error.
  */
-export class DependencyUnavailable extends Error {
-  constructor(readonly dependency: string) {
-    super(`${dependency} unavailable`);
-    this.name = 'DependencyUnavailable';
-  }
-}
-
-export interface HttpResponse {
-  readonly status: number;
-  readonly body: unknown;
-}
-
 export class HttpClient {
   /**
-   * `authorize` supplies the service token this caller presents (001 C21,
-   * FR-105). A provider refusing it answers 401 or 403, which no consumed
+   * `authorize` supplies the service token this caller presents. A provider refusing it answers 401 or 403, which no consumed
    * contract accepts as an answer, so the call fails closed like any other.
    */
   constructor(
@@ -63,7 +52,7 @@ export class HttpClient {
           data: opts.body,
           // The body is read as text and parsed here, so an answer that is not JSON stays a failure.
           responseType: 'text',
-          // A status is an answer to classify, never an exception (011 R-711).
+          // A status is an answer to classify, never an exception.
           validateStatus: () => true,
           // The whole-request deadline; axios's own `timeout` is a socket-idle timer.
           signal: AbortSignal.timeout(this.timeoutMs),

@@ -5,7 +5,7 @@ import { SessionTokens } from '../../src/crypto/session-token.service';
 import { RunningService, urlOf } from '../support/service';
 
 /**
- * US3 (FR-031, FR-223, SC-016, SC-017): a session verified in a SEPARATE
+ * A session verified in a SEPARATE
  * process holding only the JWKS URL - then again with this service stopped.
  * A token altered by its holder, or expired, fails.
  */
@@ -74,7 +74,7 @@ describe('external verification', () => {
 
     expect((await verify(accessToken)).ok).toBe(true);
 
-    // AS-3, SC-017: a changed tenant, an added permission, an extended expiry.
+    // A changed tenant, an added permission, an extended expiry.
     const altered = [
       tamper(accessToken, (c) => (c.tenant = '00000000-0000-4000-8000-000000000000')),
       tamper(accessToken, (c) => (c.perms = [...(c.perms as string[]), 'platform.admin'])),
@@ -84,7 +84,7 @@ describe('external verification', () => {
       expect(await verify(token)).toEqual({ ok: false, code: 'ERR_JWS_SIGNATURE_VERIFICATION_FAILED' });
     }
 
-    // AS-5: once its validity period has elapsed.
+    // Once its validity period has elapsed.
     await new Promise((r) => setTimeout(r, 2100));
     expect(await verify(shortLived)).toEqual({ ok: false, code: 'ERR_JWT_EXPIRED' });
   });

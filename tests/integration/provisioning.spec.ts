@@ -8,10 +8,9 @@ import { waitFor } from '../support/wait';
 type Provisioned = { credentialId: string; roleId: string; activationExpiresAt: string };
 
 /**
- * User Story 1 end to end (FR-011, FR-053, FR-058-FR-060, SC-025): provision,
- * redeem, and what a retry, a client-only person and a recovery redemption do.
+ * Provisioning end to end: provision, redeem, and what a retry, a client-only person and a recovery redemption do.
  *
- * AS-3 - a never-set credential cannot sign in - through sign-in itself.
+ * A never-set credential cannot sign in - checked through sign-in itself.
  */
 describe('provisioning and activation', () => {
   let svc: RunningService;

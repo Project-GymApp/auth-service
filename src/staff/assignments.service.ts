@@ -4,8 +4,8 @@ import { type EntityManager, type EntityTarget, IsNull, type ObjectLiteral } fro
 import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { TenantTransaction } from '../database/tenant-transaction.service';
 import { OutboxService } from '../messaging/outbox.service';
-import { ApiError } from '../common/error.filter';
-import type { Session } from '../common/guards/session.guard';
+import { ApiError } from '../common/errors/api-error';
+import type { Session } from '../common/interfaces/session.interface';
 import { CatalogService } from '../permissions/catalog.service';
 import { CredentialsService } from '../sign-in/credentials.service';
 import { protectedRole, unknownPermission, RolesService } from '../roles/roles.service';
@@ -13,17 +13,16 @@ import { StaffPermission } from './entities/staff-permission.entity';
 import { StaffRole } from './entities/staff-role.entity';
 
 /**
- * Role assignment and direct grants (FR-047-FR-051, FR-054).
+ * Role assignment and direct grants.
  *
- * Granting asks People (C4) first: the employee must exist, be active and
- * belong to this gym - unknown, inactive and another gym's are one 404
- * (FR-051). `PUT` is idempotent; `DELETE` is an unassignment recorded as
- * `removed_at`, never a physical delete (FR-050). Every change that changed
+ * Granting asks People first: the employee must exist, be active and
+ * belong to this gym - unknown, inactive and another gym's are one 404. `PUT` is idempotent; `DELETE` is an unassignment recorded as
+ * `removed_at`, never a physical delete. Every change that changed
  * something writes `auth.staffPermissions.changed`.
  *
  * The protected role's last live holder cannot be removed. The role row is
  * locked before holders are counted, so two concurrent removals of the last
- * two holders cannot both succeed (research R-012).
+ * two holders cannot both succeed.
  */
 @Injectable()
 export class AssignmentsService {
@@ -97,7 +96,7 @@ export class AssignmentsService {
     return (raw as unknown[]).length > 0;
   }
 
-  /** C4 before anything is written. */
+  /** Staff-active before anything is written. */
   private async confirm(session: Session, staffId: string): Promise<string> {
     if (!isUUID(staffId, 'loose')) throw ApiError.notFound();
     return (await this.credentials.confirmStaff(session.tenantId, staffId.toLowerCase())).staffId;

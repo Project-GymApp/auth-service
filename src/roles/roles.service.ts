@@ -1,23 +1,23 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
+import type { RoleView } from './interfaces/role-view.interface';
 import { isUUID } from 'class-validator';
 import { type EntityManager, In, IsNull, MoreThan } from 'typeorm';
 import { TenantTransaction } from '../database/tenant-transaction.service';
 import { OutboxService } from '../messaging/outbox.service';
-import { ApiError } from '../common/error.filter';
-import type { Session } from '../common/guards/session.guard';
+import { ApiError } from '../common/errors/api-error';
+import type { Session } from '../common/interfaces/session.interface';
 import { CatalogService } from '../permissions/catalog.service';
 import { Role } from './entities/role.entity';
 import { RolePermission } from './entities/role-permission.entity';
 
 /**
- * Roles and their composition (FR-045-FR-050, FR-053-FR-057, research R-010,
- * R-012).
+ * Roles and their composition.
  *
  * - A role belongs to one gym; its name is unique there, case-insensitively.
  * - Composition draws only on the catalog. A recomposition inserts additions
  *   and soft-removes removals, so what a role granted at any moment stays
- *   answerable. Nothing is deleted: roles are deactivated (Constitution VII).
+ *   answerable. Nothing is deleted: roles are deactivated.
  * - The protected owner-level role holds no composition rows - it is the whole
  *   catalog - and cannot be recomposed or deactivated. It can be renamed.
  * - Every mutation writes `auth.role.changed`.
@@ -25,15 +25,6 @@ import { RolePermission } from './entities/role-permission.entity';
  * Everything runs in a tenant transaction for the session's gym, so another gym's
  * role is simply not found: 404, never 403.
  */
-export interface RoleView {
-  readonly roleId: string;
-  readonly name: string;
-  readonly description: string | null;
-  readonly protected: boolean;
-  readonly status: 'ACTIVE' | 'INACTIVE';
-  readonly permissions: string[];
-}
-
 type Change = 'CREATED' | 'RENAMED' | 'RECOMPOSED' | 'DEACTIVATED' | 'REACTIVATED';
 
 export function protectedRole(rule: string): ApiError {
@@ -78,7 +69,7 @@ export class RolesService {
     });
   }
 
-  /** Rename and/or describe. Allowed on the protected role (FR-055). */
+  /** Rename and/or describe. Allowed on the protected role. */
   async update(session: Session, roleId: string, input: { name?: string; description?: string | null }): Promise<RoleView> {
     return this.db.run(session.tenantId, async (em) => {
       const role = await this.find(em, roleId, true);
@@ -148,7 +139,6 @@ export class RolesService {
     };
   }
 
-  /** The role's live composition rows. */
   private composition(em: EntityManager, roleId: string): Promise<RolePermission[]> {
     return em.find(RolePermission, { where: { roleId, removedAt: IsNull() } });
   }

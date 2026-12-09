@@ -2,8 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { RunningService, type Gym } from '../support/service';
 
 /**
- * FR-087, FR-088 (contracts/README.md, *Who may perform each operation*):
- * each operation is refused with 403 to a session lacking its code - even one
+ * Each operation is refused with 403 to a session lacking its code - even one
  * holding every other code - and admitted to a session holding only that
  * code. No session at all is 401.
  */

@@ -3,8 +3,7 @@ import { RunningService } from '../support/service';
 import { expectConforms } from '../support/openapi';
 
 /**
- * PUT /operator/v1/tenants/{tenantId}/owner against openapi/auth.yaml
- * (FR-058-FR-061, SC-026).
+ * PUT /operator/v1/tenants/{tenantId}/owner against openapi/auth.yaml.
  */
 const PATH = '/operator/v1/tenants/{tenantId}/owner';
 

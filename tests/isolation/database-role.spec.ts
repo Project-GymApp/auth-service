@@ -2,7 +2,7 @@ import type { Client } from 'pg';
 import { ownerUrl, rawClient } from '../support/db';
 
 /**
- * Ported from 002's DatabaseRoleTest (SC-022).
+ * Ported from Organization's DatabaseRoleTest.
  *
  * Row-level security is only unbypassable while the application's role stays
  * powerless. Granting it BYPASSRLS would remove every isolation guarantee in

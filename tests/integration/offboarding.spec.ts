@@ -6,9 +6,8 @@ import { RunningService, type Gym } from '../support/service';
 import { waitFor } from '../support/wait';
 
 /**
- * User Story 4 (FR-006, FR-039, FR-040, FR-080, SC-029, research R-011):
  * People's deactivation and Organization's suspension, consumed exactly as
- * 002 and 003 publish them - the shared envelope, as JSON text, to their
+ * they publish them - the shared envelope, as JSON text, to their
  * own exchanges.
  */
 const DEACTIVATED_QUEUE = 'auth.people.staff-deactivated';
@@ -49,7 +48,7 @@ describe('offboarding', () => {
     };
   }
 
-  /** As 002/003's relay sends it: the envelope as JSON text, routing key = eventType. */
+  /** As Organization's and People's relays send it: the envelope as JSON text, routing key = eventType. */
   const publish = (exchange: string, body: { eventType: string }) =>
     ch.publish(exchange, body.eventType, Buffer.from(JSON.stringify(body)), { persistent: true });
 
@@ -95,7 +94,7 @@ describe('offboarding', () => {
     });
     expect(redeem.status).toBe(401);
 
-    // AS-2: the access token already issued is not revocable; it runs out within its lifetime.
+    // The access token already issued is not revocable; it runs out within its lifetime.
     const live = await svc.w.tokens.verify(session.accessToken);
     expect(live.exp * 1000 - Date.now()).toBeLessThanOrEqual(600_000);
 

@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { Counter, Registry } from 'prom-client';
+import type { DeliveryOutcome } from './interfaces/delivery-outcome.interface';
+import type { Flow } from './interfaces/flow.interface';
 
 /**
- * Aggregate metrics (FR-091, FR-092, Constitution X).
+ * Aggregate metrics.
  *
  * Every series carries a `tenant` label - hundreds of gyms is low cardinality
  * - set to `unresolved` when no tenant was established: an unknown short code,
@@ -11,12 +13,10 @@ import { Counter, Registry } from 'prom-client';
  *
  * Delivery: only what this service can see - written, published, failed to
  * publish, expired unpublished. Whether a message reached an inbox is
- * Notification's to observe (FR-009d, FR-021).
+ * Notification's to observe.
  */
 export const UNRESOLVED = 'unresolved';
 
-export type Flow = 'sign_in' | 'renewal' | 'recovery' | 'capability';
-export type DeliveryOutcome = 'written' | 'published' | 'publish_failed' | 'expired_unpublished';
 
 @Injectable()
 export class Metrics {

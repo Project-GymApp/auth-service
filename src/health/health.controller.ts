@@ -4,12 +4,12 @@ import { Metrics } from '../observability/metrics';
 import { DatabaseHealthIndicator } from './database-health.indicator';
 
 /**
- * Health and metrics on the management port, 8183 (research R-014).
+ * Health and metrics on the management port, 8183.
  *
  * Liveness is always up. Readiness is this service's own database and
- * nothing else (FR-095): People, Organization and the broker being down never
+ * nothing else: People, Organization and the broker being down never
  * make it unready. Role, catalog and authorization operations need only the
- * database (FR-093); operations that need a dependency refuse on their own,
+ * database; operations that need a dependency refuse on their own,
  * and an orchestrator must not stop routing to a service that can still serve.
  */
 @Controller()

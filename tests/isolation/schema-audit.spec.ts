@@ -2,7 +2,7 @@ import type { Client } from 'pg';
 import { TENANT_SCOPED, ownerUrl, rawClient } from '../support/db';
 
 /**
- * Ported from 002's SchemaAuditTest.
+ * Ported from Organization's SchemaAuditTest.
  *
  * Catches the failure this service is most likely to suffer later: someone
  * adds a tenant-scoped table and forgets its policy. It would work perfectly in
@@ -52,7 +52,7 @@ describe('isolation: schema audit', () => {
        WHERE c.relkind = 'r'
          AND NOT EXISTS (SELECT 1 FROM pg_attribute a
                           WHERE a.attrelid = c.oid AND a.attname = 'tenant_id' AND NOT a.attisdropped)`);
-    // client_assertions holds service callers' used assertion ids (001 C21): a caller is a service, never a gym.
+    // client_assertions holds service callers' used assertion ids: a caller is a service, never a gym.
     expect(rows.map((r) => r.table).sort()).toEqual(['client_assertions', 'migrations', 'permissions']);
   });
 });

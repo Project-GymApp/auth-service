@@ -6,8 +6,7 @@ import { RunningService } from '../support/service';
 import { waitFor } from '../support/wait';
 
 /**
- * Joint contract with 005 for the delivery request (005 contracts/delivery.md,
- * FR-009c, FR-067).
+ * Joint contract with Notification for the delivery request.
  *
  * All three types are produced the way the service produces them - by
  * provisioning, recovery and a password change - drained by the real relay,
@@ -99,7 +98,7 @@ describe('contract: delivery requests, jointly with 005', () => {
     const expiration = Number(m.properties.expiration);
     expect(expiration).toBeGreaterThan(0);
     if (carries) {
-      // FR-009c: the broker drops it no later than the capability expires.
+      // The broker drops it no later than the capability expires.
       const remaining = Date.parse(env.payload.capabilityExpiresAt) - Date.parse(env.occurredAt);
       expect(expiration).toBeLessThanOrEqual(remaining);
     }

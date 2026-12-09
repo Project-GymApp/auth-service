@@ -8,14 +8,15 @@ import { Broker } from '../../src/messaging/broker.service';
 import { DeliveryOutboxService } from '../../src/messaging/delivery-outbox.service';
 import { OutboxService } from '../../src/messaging/outbox.service';
 import { Relay } from '../../src/messaging/relay.service';
-import { Capability, EmailAddress } from '../../src/common/sensitive';
+import { Capability } from '../../src/common/sensitive/capability';
+import { EmailAddress } from '../../src/common/sensitive/email-address';
 import { appTransactions, ownerUrl, rawClient } from '../support/db';
 import { waitFor } from '../support/wait';
 
 const outbox = new OutboxService();
 
 /**
- * The relay against a real PostgreSQL and RabbitMQ (research R-009, R-010).
+ * The relay against a real PostgreSQL and RabbitMQ.
  * Expiration, confirms and redelivery are broker behaviour; a fake would only
  * test the fake.
  */

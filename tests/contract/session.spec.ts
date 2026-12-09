@@ -1,14 +1,13 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { splitTenant } from '../../src/crypto/tokens';
-import { RefreshToken } from '../../src/common/sensitive';
+import { RefreshToken } from '../../src/common/sensitive/refresh-token';
 import { RunningService, type Gym } from '../support/service';
 import { expectConforms } from '../support/openapi';
 
 /**
- * C11 - sign-in, refresh, revoke - against openapi/auth.yaml and 001
- * tokens.md as amended (research R-006, R-007, R-014).
+ * Sign-in, refresh, revoke - against openapi/auth.yaml.
  *
- * Sign-in's 401 is one body for every refusal class FR-026-FR-028 lists.
+ * Sign-in's 401 is one body for every refusal class.
  */
 const SIGN_IN = '/api/v1/auth/sign-in';
 const REFRESH = '/api/v1/auth/refresh';

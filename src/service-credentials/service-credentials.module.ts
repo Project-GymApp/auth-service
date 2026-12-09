@@ -5,7 +5,7 @@ import { ClientRegistry } from './client-registry.service';
 import { TokenController } from './token.controller';
 import { TokenService } from './token.service';
 
-/** Service credentials for the platform's internal calls (001 C21, spec FR-103). On 8083, beside the JWKS. */
+/** Service credentials for the platform's internal calls. On 8083, beside the JWKS. */
 @Module({
   controllers: [TokenController],
   providers: [

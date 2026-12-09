@@ -8,12 +8,12 @@ import { revokeRefreshTokens } from '../../sessions/sessions.service';
 import { Consumer } from './consumer';
 
 /**
- * `organization.tenant.suspended` (FR-039, FR-040, FR-078, research R-011).
+ * `organization.tenant.suspended`.
  *
  * Revokes every live refresh token in the tenant, so the renewal window ends
  * now; access tokens run out within their stated lifetime. No local state
- * records the suspension: sign-in and renewal refuse because C7a and C7 say
- * so, not because this service remembers.
+ * records the suspension: sign-in and renewal refuse because Organization's
+ * status says so, not because this service remembers.
  */
 async function onTenantSuspended(outbox: OutboxService, em: EntityManager, event: Consumed<Record<string, unknown>>): Promise<void> {
   // Row-level security scopes `{}` to this tenant.

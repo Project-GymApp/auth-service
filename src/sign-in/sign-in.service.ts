@@ -2,23 +2,24 @@ import { Injectable } from '@nestjs/common';
 import { TenantTransaction } from '../database/tenant-transaction.service';
 import { PeopleClient } from '../clients/people.client';
 import { OrganizationClient } from '../clients/organization.client';
-import { DependencyUnavailable } from '../clients/http';
+import { DependencyUnavailable } from '../clients/errors/dependency-unavailable';
 import { PasswordService } from '../crypto/password.service';
 import { Metrics } from '../observability/metrics';
 import { Logger } from '../observability/logging';
 import { setContextTenant } from '../observability/correlation';
-import { ApiError } from '../common/error.filter';
-import type { EmailAddress, Secret } from '../common/sensitive';
+import { ApiError } from '../common/errors/api-error';
+import type { EmailAddress } from '../common/sensitive/email-address';
+import type { Secret } from '../common/sensitive/secret';
 import { SessionsService } from '../sessions/sessions.service';
 import type { TokenPair } from '../sessions/interfaces/token-pair.interface';
 import { Credential } from './entities/credential.entity';
 import { LockoutService } from './lockout.service';
 
 /**
- * Sign-in (FR-022-FR-030, research R-006).
+ * Sign-in.
  *
- *   C7a short code -> tenant, status, provisioning
- *   C1  email -> user, staff, staff status
+ *   short code -> tenant, status, provisioning (Organization)
+ *   email -> user, staff, staff status (People)
  *   own credential: set? locked?
  *   Argon2 verify - EXACTLY ONE per request, against the stored hash or the
  *     decoy, so no refusal is faster than a wrong password
@@ -27,13 +28,13 @@ import { LockoutService } from './lockout.service';
  *
  * Every refusal - unknown gym, unknown person, no staff profile, inactive,
  * never set, locked, wrong secret, gym not usable, People or Organization
- * down - is the same 401 with the same body (FR-027, FR-028). Argon2 alone
+ * down - is the same 401 with the same body. Argon2 alone
  * (~20 ms) no longer hides the lookups and the failure count a wrong secret
  * costs, so every refusal is also held until REFUSAL_FLOOR_MS after the
- * request began (011 R-708, SC-007). The reason
+ * request began. The reason
  * reaches only an aggregate metric and a log line carrying the tenant, the
  * correlation id and the outcome class - never the password, the stored hash,
- * the address or anything else about the person (US8 AS-8).
+ * the address or anything else about the person.
  */
 interface SignInRequest {
   readonly tenantSlug: string;

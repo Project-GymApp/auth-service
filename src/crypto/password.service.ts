@@ -1,10 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { argon2id, hash, verify } from 'argon2';
-import { Secret } from '../common/sensitive';
+import { Secret } from '../common/sensitive/secret';
 
 /**
- * Password hashing (011 R-708): Argon2id at OWASP's minimum - 19 MiB, 2
+ * Password hashing: Argon2id at OWASP's minimum - 19 MiB, 2
  * passes, 1 lane. The stored string carries the parameters:
  *
  *   $argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>
@@ -19,7 +19,7 @@ export class PasswordService implements OnModuleInit {
   /**
    * A hash of 32 random bytes nobody knows. Every refusal verifies against it -
    * no credential, no secret yet, a lock, a malformed row - so each costs one
-   * Argon2 verification, the same as a wrong password (004 FR-027, SC-007).
+   * Argon2 verification, the same as a wrong password.
    * Made at startup with OPTIONS, so it cannot drift from them.
    */
   private decoy!: string;

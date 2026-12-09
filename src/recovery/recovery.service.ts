@@ -4,28 +4,28 @@ import type { AppConfig } from '../config/app-config';
 import { TenantTransaction } from '../database/tenant-transaction.service';
 import { PeopleClient } from '../clients/people.client';
 import { OrganizationClient } from '../clients/organization.client';
-import { DependencyUnavailable } from '../clients/http';
+import { DependencyUnavailable } from '../clients/errors/dependency-unavailable';
 import { DeliveryOutboxService } from '../messaging/delivery-outbox.service';
 import { Metrics } from '../observability/metrics';
 import { Logger, errorCode } from '../observability/logging';
 import { setContextTenant } from '../observability/correlation';
-import type { EmailAddress } from '../common/sensitive';
+import type { EmailAddress } from '../common/sensitive/email-address';
 import { OriginRateLimit } from '../common/origin-rate-limit';
 import { issueCapability } from '../secrets/capabilities';
 import { SecretCapability } from '../secrets/entities/secret-capability.entity';
 import { Credential } from '../sign-in/entities/credential.entity';
 
 /**
- * Recovery (FR-013-FR-015, FR-021, research R-008).
+ * Recovery.
  *
  * Runs AFTER the 202 has been sent, so the answer is identical in content,
  * status and time whatever happens here - registered or not, rate-limited,
- * or People, Organization or the broker down (SC-008). Nothing here can
+ * or People, Organization or the broker down. Nothing here can
  * change the response, and every outcome ends silently with a metric and a
  * log line naming only the tenant and the outcome class.
  *
- *   per-origin limit -> C7a -> C1 -> active staff with a credential
- *   -> C18 -> one transaction: per-credential limit, then issue a RECOVERY
+ *   per-origin limit -> tenant by short code -> resolve-login -> active
+ *   staff with a credential -> tenant identity -> one transaction: per-credential limit, then issue a RECOVERY
  *      capability (superseding any earlier one) and write PASSWORD_RECOVERY
  *
  * If the process dies mid-way the request is lost and the person asks again,

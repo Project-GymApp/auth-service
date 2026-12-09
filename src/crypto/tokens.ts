@@ -1,8 +1,10 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { Capability, RefreshToken, type Sensitive } from '../common/sensitive';
+import { Capability } from '../common/sensitive/capability';
+import { RefreshToken } from '../common/sensitive/refresh-token';
+import type { Sensitive } from '../common/sensitive/sensitive';
 
 /**
- * Opaque tokens (research R-003, R-004). High-entropy random values, so a
+ * Opaque tokens. High-entropy random values, so a
  * slow hash adds cost and no protection: storage is SHA-256.
  */
 const RANDOM_BYTES = 32;
@@ -16,7 +18,7 @@ export function newCapability(): Capability {
 /**
  * base64url(tenantId[16] || random[32]). The prefix is not secret and grants
  * nothing: it chooses which tenant's rows a renewal searches, exactly as the
- * short code does at sign-in (R-003).
+ * short code does at sign-in.
  */
 export function newRefreshToken(tenantId: string): RefreshToken {
   const tenant = Buffer.from(tenantId.replace(/-/g, ''), 'hex');

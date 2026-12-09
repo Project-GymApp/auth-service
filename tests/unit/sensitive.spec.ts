@@ -1,9 +1,12 @@
 import { inspect, format } from 'node:util';
 import { Logger as NestLogger } from '@nestjs/common';
-import { Capability, EmailAddress, RefreshToken, Secret } from '../../src/common/sensitive';
+import { Capability } from '../../src/common/sensitive/capability';
+import { EmailAddress } from '../../src/common/sensitive/email-address';
+import { RefreshToken } from '../../src/common/sensitive/refresh-token';
+import { Secret } from '../../src/common/sensitive/secret';
 
 /**
- * Every ordinary way a value reaches text must yield "[redacted]" (R-017).
+ * Every ordinary way a value reaches text must yield "[redacted]".
  * Each case is a route a real defect took somewhere.
  */
 const RAW = 'hunter2-but-much-longer';

@@ -2,8 +2,7 @@ import { RunningService, type Gym } from '../support/service';
 import { expectConforms } from '../support/openapi';
 
 /**
- * POST /api/v1/auth/secret/change against openapi/auth.yaml (FR-018,
- * research R-015): 200 with a fresh pair; 401 without a session, with a wrong
+ * POST /api/v1/auth/secret/change against openapi/auth.yaml: 200 with a fresh pair; 401 without a session, with a wrong
  * current secret, or with an address that is not the caller's; 422 for a new
  * secret out of bounds; 503 when People or Organization is down.
  */

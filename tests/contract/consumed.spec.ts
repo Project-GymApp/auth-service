@@ -1,14 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { HttpService } from '@nestjs/axios';
-import { DependencyUnavailable, HttpClient } from '../../src/clients/http';
+import { HttpClient } from '../../src/clients/http';
+import { DependencyUnavailable } from '../../src/clients/errors/dependency-unavailable';
 import { OrganizationClient } from '../../src/clients/organization.client';
 import { PeopleClient } from '../../src/clients/people.client';
-import { EmailAddress } from '../../src/common/sensitive';
+import { EmailAddress } from '../../src/common/sensitive/email-address';
 import { Stubs } from '../support/stubs';
 
 /**
- * Consumer side of C1, C4, C7, C7a and C18 (FR-067), pinned to the versions
- * published in 001 synchronous-apis.md: what Auth sends - path, method, the
+ * Consumer side of resolve-login, staff-active, tenant status (by id and by
+ * short code) and tenant identity, pinned to their published versions: what
+ * Auth sends - path, method, the
  * tenant where the contract puts it - and what it accepts back. A provider
  * change that breaks either fails here before it fails in production.
  */

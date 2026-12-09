@@ -3,9 +3,6 @@ import { Client } from 'pg';
 import { RunningService, type Gym } from '../support/service';
 import { appUrl } from '../support/db';
 
-/**
- * User Story 6 (FR-045-FR-052, SC-019, SC-022, research R-010).
- */
 describe('roles and grants', () => {
   let svc: RunningService;
   let gym: Gym & { secret: string };

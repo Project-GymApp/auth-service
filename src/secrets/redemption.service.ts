@@ -2,25 +2,27 @@ import { Injectable } from '@nestjs/common';
 import { TenantTransaction } from '../database/tenant-transaction.service';
 import { PeopleClient } from '../clients/people.client';
 import { OrganizationClient } from '../clients/organization.client';
-import { DependencyUnavailable } from '../clients/http';
+import { DependencyUnavailable } from '../clients/errors/dependency-unavailable';
 import { DeliveryOutboxService } from '../messaging/delivery-outbox.service';
 import { OutboxService } from '../messaging/outbox.service';
 import { Metrics } from '../observability/metrics';
 import { setContextTenant } from '../observability/correlation';
-import { ApiError } from '../common/error.filter';
+import { ApiError } from '../common/errors/api-error';
 import { PasswordService } from '../crypto/password.service';
-import type { Capability, EmailAddress, Secret } from '../common/sensitive';
+import type { Capability } from '../common/sensitive/capability';
+import type { EmailAddress } from '../common/sensitive/email-address';
+import type { Secret } from '../common/sensitive/secret';
 import { CredentialsService } from '../sign-in/credentials.service';
 import { revokeRefreshTokens } from '../sessions/sessions.service';
 import { Credential } from '../sign-in/entities/credential.entity';
 import { findLiveCapability, retireUsed } from './capabilities';
 
 /**
- * Setting a secret through a capability (FR-009, FR-017, FR-018a, research R-008).
+ * Setting a secret through a capability.
  *
- * The tenant comes from the short code in the link (R-003). The capability
- * must be live in that tenant, and the address given must resolve through C1
- * to the capability's own person - a forwarded link alone is not enough, and
+ * The tenant comes from the short code in the link. The capability
+ * must be live in that tenant, and the address given must resolve through
+ * People to the capability's own person - a forwarded link alone is not enough, and
  * it is the address the password-changed notice goes to, since this service
  * stores none. Every such refusal is the same 401.
  *
@@ -101,7 +103,7 @@ export class RedemptionService {
           payload: { staffId: live.staffId, occasion: live.occasion },
         });
 
-        // Activation is the one exception: its own message already told them (FR-018a).
+        // Activation is the one exception: its own message already told them.
         if (live.occasion === 'RECOVERY') {
           await this.deliveries.write(em, {
             tenantId: t,

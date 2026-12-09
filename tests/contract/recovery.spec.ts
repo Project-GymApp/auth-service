@@ -3,7 +3,7 @@ import { expectConforms } from '../support/openapi';
 
 /**
  * POST /api/v1/auth/recovery against openapi/auth.yaml: 202 with an empty
- * body, whoever is named (FR-014). The enumeration suite compares the cases;
+ * body, whoever is named. The enumeration suite compares the cases;
  * this pins the shape.
  */
 const PATH = '/api/v1/auth/recovery';

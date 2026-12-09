@@ -1,8 +1,7 @@
 import { RunningService, type Gym } from '../support/service';
 
 /**
- * User Story 9 (FR-013-FR-020, SC-009, SC-010, SC-034, SC-035, research
- * R-008, R-015): recovery issues a link only to someone it should, the link
+ * Recovery issues a link only to someone it should, the link
  * works once, and changing a secret needs no link at all.
  */
 describe('recovery and change', () => {
@@ -43,7 +42,7 @@ describe('recovery and change', () => {
     expect((await svc.signIn(g, g.secret)).status).toBe(401);
     expect((await svc.refresh(before.refreshToken)).status).toBe(401);
 
-    // FR-018a: recovery sends a password-changed notice.
+    // Recovery sends a password-changed notice.
     const changed = (await svc.pendingDeliveries(g.tenant.tenantId)).filter((d) => d.type === 'PASSWORD_CHANGED');
     expect(changed).toHaveLength(1);
   });

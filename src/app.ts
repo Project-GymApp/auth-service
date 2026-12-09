@@ -2,7 +2,7 @@ import { type DynamicModule, type INestApplication, type INestApplicationContext
 import { MODULE_METADATA } from '@nestjs/common/constants';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
-import { ErrorFilter } from './common/error.filter';
+import { ApiErrorFilter } from './common/filters/api-error.filter';
 import { validationPipe } from './common/validation';
 import type { AppConfig } from './config/app-config';
 import { CoreModule } from './core.module';
@@ -20,12 +20,13 @@ import { SessionsModule } from './sessions/sessions.module';
 import { SharedModule } from './shared.module';
 import { SignInModule } from './sign-in/sign-in.module';
 import { StaffModule } from './staff/staff.module';
+import type { Listeners } from './common/interfaces/listeners.interface';
 
 /**
- * Three listeners (research R-014), each its own Nest application over the
+ * Three listeners, each its own Nest application over the
  * one core:
  *
- * - 8083  `/api/v1/**` for the client application, and `/internal/v1/**` (JWKS, and C32 on a service token)
+ * - 8083  `/api/v1/**` for the client application, and `/internal/v1/**` (JWKS, and owner provisioning on a service token)
  * - 9083  `/operator/v1/**` - provisioning step 4, mounted on this port only
  * - 8183  health and metrics
  *
@@ -54,12 +55,6 @@ export function createCore(env: NodeJS.ProcessEnv = process.env): Promise<INestA
   return NestFactory.createApplicationContext(CoreModule.forRoot(env), { logger: false, abortOnError: false });
 }
 
-export interface Listeners {
-  readonly application: INestApplication;
-  readonly operator: INestApplication;
-  readonly management: INestApplication;
-}
-
 @Module({})
 class ListenerModule {}
 
@@ -76,8 +71,8 @@ export async function serve(core: INestApplicationContext, ports?: { application
     const app = await NestFactory.create(root, { logger: false, abortOnError: false });
     app.use(correlationMiddleware);
     app.useGlobalPipes(validationPipe());
-    // 001's error shape is for the API surfaces; health keeps Terminus's own.
-    if (problemDetails) app.useGlobalFilters(new ErrorFilter());
+    // The problem-details shape is for the API surfaces; health keeps Terminus's own.
+    if (problemDetails) app.useGlobalFilters(new ApiErrorFilter());
     await app.listen(port);
     return app;
   };

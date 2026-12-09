@@ -1,7 +1,7 @@
 import { ValidationPipe } from '@nestjs/common';
 import { Transform } from 'class-transformer';
 import type { ValidationError } from 'class-validator';
-import { ApiError } from './error.filter';
+import { ApiError } from './errors/api-error';
 
 /**
  * Validates every body and query at the trust boundary against its DTO. An

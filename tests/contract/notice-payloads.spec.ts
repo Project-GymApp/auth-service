@@ -5,7 +5,7 @@ import { RunningService } from '../support/service';
 import { waitFor } from '../support/wait';
 
 /**
- * FR-076, SC-030, contracts/README.md *Published notices*: every notice this
+ * Every notice this
  * service publishes, of all six types, carries identifiers and closed-set
  * values only - exactly the payload the contract lists, and no secret, token,
  * capability, address, name or other personal data.

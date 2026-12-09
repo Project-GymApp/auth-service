@@ -4,8 +4,7 @@ const argon2 = require('argon2') as typeof import('argon2');
 import { RunningService } from '../support/service';
 
 /**
- * Sign-in behaviour behind the uniform 401 (FR-005, FR-008, FR-025, R-004,
- * R-006): lockout, what success records, and exactly one Argon2 verification per
+ * Sign-in behaviour behind the uniform 401: lockout, what success records, and exactly one Argon2 verification per
  * request.
  */
 describe('sign-in', () => {

@@ -6,7 +6,7 @@ import { EffectivePermissionsService } from '../../src/permissions/effective-per
 import { appTransactions, inTenant, ownerUrl, rawClient } from '../support/db';
 
 /**
- * SC-019. Resolution is SQL over row-level-secured tables, so it is tested
+ * Resolution is SQL over row-level-secured tables, so it is tested
  * against PostgreSQL rather than a mock of it.
  */
 describe('effective permissions', () => {
@@ -116,7 +116,7 @@ describe('effective permissions', () => {
     const staff = randomUUID();
     await assign(staff, await role([], { protected: true }));
     const all = await catalog.all();
-    expect(all).toHaveLength(35); // 27 + Membership & Billing five (008) + activity.read (009) + subscription.read/manage (010)
+    expect(all).toHaveLength(35); // 27 + Membership & Billing five + activity.read + subscription.read/manage
     await expect(resolve(staff)).resolves.toEqual([...all].sort());
   });
 

@@ -4,8 +4,7 @@ import { expectConforms } from '../support/openapi';
 import { doc } from '../support/routes';
 
 /**
- * C12 - GET /api/v1/staff/{staffId}/authorization against openapi/auth.yaml
- * (FR-064, US10).
+ * The authorization view - GET /api/v1/staff/{staffId}/authorization against openapi/auth.yaml.
  */
 const PATH = '/api/v1/staff/{staffId}/authorization';
 

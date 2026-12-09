@@ -10,7 +10,7 @@ import type { Verdict } from '../interfaces/verdict.interface';
 import { EnvelopeDto } from '../dto/envelope.dto';
 
 /**
- * The consumer base (research R-011, FR-080).
+ * The consumer base.
  *
  * - The envelope is parsed at the trust boundary. A message with no
  *   resolvable tenant, or a payload of the wrong shape, is dead-lettered.
@@ -89,7 +89,6 @@ export class Consumer<P> {
   }
 }
 
-/** The parsed value, or undefined when it does not validate. */
 function attempt<T>(parse: () => T): T | undefined {
   try {
     return parse();

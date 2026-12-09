@@ -5,7 +5,7 @@ import type { EntityManager } from 'typeorm';
 import { Credential } from './entities/credential.entity';
 
 /**
- * Lockout (FR-008, research R-006): `threshold` consecutive failures lock the
+ * Lockout: `threshold` consecutive failures lock the
  * credential for `minutes`. A lock that has run out starts the count afresh.
  * A successful verification - or a secret set through a capability - resets
  * it. While locked, attempts are refused without being counted.
@@ -46,7 +46,7 @@ export class LockoutService {
     return locks;
   }
 
-  /** A verified sign-in: the run of failures ends, and the time is recorded (FR-005). */
+  /** A verified sign-in: the run of failures ends, and the time is recorded. */
   async recordSuccess(em: EntityManager, credentialId: string): Promise<void> {
     await em.update(
       Credential,

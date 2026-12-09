@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { MIN_MODULUS_BITS } from '../crypto/signing-keys.service';
 
 /**
- * Calling services' PUBLIC keys (001 C21): one `<client-id>.<kid>.pem` file
+ * Calling services' PUBLIC keys: one `<client-id>.<kid>.pem` file
  * per key in AUTH_SERVICE_CLIENTS_DIR. No secret is held, so this
  * configuration cannot be used to impersonate a service.
  *

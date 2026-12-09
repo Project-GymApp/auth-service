@@ -8,7 +8,7 @@ import type { DeliveryRequest } from './interfaces/delivery-request.interface';
 
 /**
  * Writes a delivery request for Notification into `delivery_outbox`, inside
- * the caller's transaction (FR-009b, research R-009).
+ * the caller's transaction.
  *
  * Address, variables and capability are sealed together; the row holds only
  * ciphertext. `not_after` is the capability's expiry - an undeliverable row

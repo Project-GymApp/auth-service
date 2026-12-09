@@ -23,22 +23,6 @@ const EXPORTED_CLASS = /^export (abstract )?class /gm;
 const VALIDATED_PROPERTY = /^\s+@(Is[A-Z]\w*|Matches|Min|Max|MinLength|MaxLength|Length|Array[A-Z]\w*|ValidateNested|Validate)\(/m;
 const EXPORTED_TYPE = /^export (interface|type) /m;
 
-/** Files not yet split; empties by T083, then this list goes. */
-const PENDING: string[] = [
-  'app.ts',
-  'clients/http.ts',
-  'clients/organization.client.ts',
-  'clients/people.client.ts',
-  'common/error.filter.ts',
-  'common/guards/session.guard.ts',
-  'common/sensitive.ts',
-  'observability/correlation.ts',
-  'observability/logging.ts',
-  'observability/metrics.ts',
-  'roles/roles.service.ts',
-  'staff/authorization.service.ts',
-];
-
 function violations(): string[] {
   return sources
     .filter(({ path, text }) => {
@@ -58,6 +42,6 @@ describe('architecture: source structure', () => {
   });
 
   it('declares one building block per file, with DTOs, entities and exported types in their folders', () => {
-    expect(violations()).toEqual(PENDING);
+    expect(violations()).toEqual([]);
   });
 });

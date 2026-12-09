@@ -15,7 +15,7 @@ import { DataSource, type EntityManager } from 'typeorm';
  * empty, so it reaches only `outbox`, `delivery_outbox` and `permissions`.
  *
  * Nothing else in the service may obtain a connection, a data source or a
- * repository (tests/architecture/db-access.spec.ts).
+ * repository; an architecture test holds that.
  */
 @Injectable()
 export class TenantTransaction {

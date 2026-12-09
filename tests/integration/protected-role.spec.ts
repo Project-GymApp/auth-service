@@ -4,8 +4,7 @@ import { RunningService, type Gym } from '../support/service';
 import { appUrl } from '../support/db';
 
 /**
- * User Story 7 (FR-053-FR-057, SC-023, SC-024, research R-012): the owner-level
- * role cannot be deactivated, reduced, or left without a holder; it can be
+ * The owner-level role cannot be deactivated, reduced, or left without a holder; it can be
  * renamed and given to more people; the catalog growing extends it alone.
  */
 describe('the protected role', () => {
@@ -53,7 +52,7 @@ describe('the protected role', () => {
     expect(await refusedAsProtected(await call('DELETE', `/api/v1/staff/${gym.owner.staffId}/roles/${protectedId}`))).toMatch(/last holder/);
 
     const second = svc.stubs.addStaff(gym.tenant.tenantId);
-    expect((await call('PUT', `/api/v1/staff/${second.staffId}/roles/${protectedId}`)).status).toBe(204); // FR-055
+    expect((await call('PUT', `/api/v1/staff/${second.staffId}/roles/${protectedId}`)).status).toBe(204);
     expect((await call('DELETE', `/api/v1/staff/${second.staffId}/roles/${protectedId}`)).status).toBe(204);
     await refusedAsProtected(await call('DELETE', `/api/v1/staff/${gym.owner.staffId}/roles/${protectedId}`));
   });

@@ -4,9 +4,9 @@ import { expectConforms } from '../support/openapi';
 import { RunningService, TOKEN_ENDPOINT_URL, testClient } from '../support/service';
 
 /**
- * 001 C21 against this service (spec FR-103-FR-105, SC-040).
+ * Service credentials against this service.
  *
- * The token endpoint issues exactly what C21's table gives a caller and
+ * The token endpoint issues exactly what the grants table gives a caller and
  * refuses everything else; a service token and a session never stand in for
  * each other; and this service's own calls to People and Organization carry a
  * token - which the stubs require, so every other suite proves it too.

@@ -3,9 +3,8 @@ import { Type, plainToInstance } from 'class-transformer';
 import { IsInt, IsOptional, IsString, Matches, Max, Min, MinLength, ValidateBy, validateSync } from 'class-validator';
 
 /**
- * Every operational bound is configuration, not code (FR-008, FR-010, FR-015,
- * FR-020). Defaults are the numbers plan.md *Numbers the specification left
- * to planning* chose; nothing in the design depends on their magnitude.
+ * Every operational bound is configuration, not code. Nothing in the design
+ * depends on the defaults' magnitude.
  *
  * The service refuses to start on any missing or malformed value. It never
  * guesses a key, a credential or a URL.
@@ -37,37 +36,37 @@ export class AppConfig {
   @IsString() @MinLength(1) AUTH_SIGNING_KEYS_DIR!: string;
   @IsString() @Matches(/^[A-Za-z0-9._-]+$/) AUTH_SIGNING_KID!: string;
   @Is32ByteBase64() AUTH_OUTBOX_KEY!: string;
-  // Long enough that guessing it is not the weak point (002 R-005).
+  // Long enough that guessing it is not the weak point.
   @IsString() @MinLength(32) AUTH_OPERATOR_CREDENTIAL!: string;
 
-  // --- Service credentials (001 C21, FR-103). Callers' PUBLIC keys, <client-id>.<kid>.pem;
+  // --- Service credentials. Callers' PUBLIC keys, <client-id>.<kid>.pem;
   // absent or empty registers nobody. The URL is the `aud` every client assertion must carry.
   @IsOptional() @IsString() AUTH_SERVICE_CLIENTS_DIR?: string;
   @IsUrl() AUTH_TOKEN_ENDPOINT_URL!: string;
 
-  // --- Lockout (FR-008, research R-006)
+  // --- Lockout
   @PositiveInt() LOCKOUT_THRESHOLD = 5;
   @PositiveInt() LOCKOUT_MINUTES = 15;
 
-  // --- Secret-setting capabilities and recovery (FR-010, FR-015, research R-008)
+  // --- Secret-setting capabilities and recovery
   @PositiveInt() ACTIVATION_TTL_HOURS = 72;
   @PositiveInt() RECOVERY_TTL_MINUTES = 30;
   @PositiveInt() RECOVERY_PER_CREDENTIAL_PER_HOUR = 3;
   @PositiveInt() RECOVERY_PER_ORIGIN_PER_HOUR = 20;
 
-  // --- Accepted secret (FR-020, research R-004)
+  // --- Accepted secret
   @PositiveInt() SECRET_MIN_LENGTH = 12;
   @PositiveInt() SECRET_MAX_LENGTH = 128;
 
-  // --- Session lifetimes, fixed by 001 tokens.md (research R-007)
+  // --- Session lifetimes, fixed platform-wide
   @PositiveInt() ACCESS_TOKEN_TTL_SECONDS = 600;
   @PositiveInt() REFRESH_TOKEN_TTL_HOURS = 12;
 
-  // --- Delivery requests (research R-009)
+  // --- Delivery requests
   @PositiveInt() DELIVERY_CEILING_HOURS = 24;
   @PositiveInt() RELAY_INTERVAL_MS = 1000;
 
-  // --- Ports (research R-014)
+  // --- Ports
   @Port() APP_PORT = 8083;
   @Port() OPERATOR_PORT = 9083;
   @Port() MANAGEMENT_PORT = 8183;
@@ -85,11 +84,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
 
   if (config.SECRET_MIN_LENGTH > config.SECRET_MAX_LENGTH) issues.push('SECRET_MIN_LENGTH: must not exceed SECRET_MAX_LENGTH');
   const ports = [config.APP_PORT, config.OPERATOR_PORT, config.MANAGEMENT_PORT];
-  // The operator surface must never share a listener with the tenant API (R-014).
+  // The operator surface must never share a listener with the tenant API.
   if (new Set(ports).size !== ports.length) issues.push('OPERATOR_PORT: ports must differ');
 
   // Which variables are wrong, never their values - a key or credential
-  // must not reach a crash log (Constitution IX).
+  // must not reach a crash log.
   if (issues.length) throw new Error(`Invalid configuration - ${issues.join('; ')}`);
   return config;
 }

@@ -7,8 +7,8 @@ import type { VerifiedSession } from './interfaces/verified-session.interface';
 import type { SigningKeys } from './signing-keys.service';
 
 /**
- * Access tokens (001 tokens.md, research R-005). RS256, claims exactly as
- * tokens.md fixes them, nothing more. The verifier pins RS256 and this issuer:
+ * Access tokens. RS256, claims exactly as the platform fixes them, nothing
+ * more. The verifier pins RS256 and this issuer:
  * `alg: none`, HS256 keyed with the public key, or any other algorithm is
  * refused before a signature is looked at - the algorithm-confusion class of
  * defect is why this is jose and not hand-written.
@@ -45,7 +45,7 @@ export class SessionTokens {
       },
       { algorithms: [ALG], issuer: ISSUER },
     );
-    // A service token is never a session (FR-104). It lacks `tenant` anyway;
+    // A service token is never a session. It lacks `tenant` anyway;
     // refusing on token_use too means that does not rest on an accident.
     if (payload.token_use !== undefined) throw new Error('not a session');
     const c = parseAs(SessionClaimsDto, payload);

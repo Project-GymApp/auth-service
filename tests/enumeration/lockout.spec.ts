@@ -1,7 +1,7 @@
 import { RunningService } from '../support/service';
 
 /**
- * US8 AS-5, AS-7, SC-032, FR-008: after the threshold a credential stops
+ * After the threshold a credential stops
  * yielding verification attempts for the stated period - the right password
  * included - success resets the count, and the count lives in this service
  * and nowhere else.

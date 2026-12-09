@@ -4,7 +4,7 @@ import type { Client } from 'pg';
 import { ownerUrl, rawClient } from '../support/db';
 
 /**
- * SC-021, research R-013: every permission code Organization, People, Catalog and Billing check
+ * Every permission code Organization, People, Catalog and Billing check
  * is in this service's catalog. A code they enforce that the catalog lacks
  * could never be granted, so the operation behind it would be unreachable for
  * everyone - including the owner.
@@ -30,7 +30,7 @@ function find(dir: string, name: string): string[] {
   });
 }
 
-/** A Nest service's `@RequiresPermission('module.action', ...)` codes (007 onward; 008 accepts any of several). */
+/** A Nest service's `@RequiresPermission('module.action', ...)` codes (Catalog onward; Billing accepts any of several). */
 function nestCodesIn(repo: string): string[] {
   const src = join(repo, 'src');
   if (!existsSync(src)) throw new Error(`${repo} has no src - set CATALOG_REPO / BILLING_REPO to the checkout`);
@@ -42,7 +42,7 @@ function nestCodesIn(repo: string): string[] {
     .flatMap((m) => [...m[1].matchAll(/'([a-z_]+\.[a-z_]+)'/g)].map((c) => c[1])));
 }
 
-/** Reporting checks codes per figure from one table, `src/common/permissions.ts` (009 R-505). */
+/** Reporting checks codes per figure from one table, `src/common/permissions.ts`. */
 function reportingCodesIn(repo: string): string[] {
   const file = join(repo, 'src', 'common', 'permissions.ts');
   if (!existsSync(file)) throw new Error(`${repo} has no src/common/permissions.ts - set REPORTING_REPO to the checkout`);

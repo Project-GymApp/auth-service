@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
+import type { AuthorizationView } from './interfaces/authorization-view.interface';
 import { isUUID } from 'class-validator';
 import { In, IsNull } from 'typeorm';
 import { TenantTransaction } from '../database/tenant-transaction.service';
-import { ApiError } from '../common/error.filter';
-import type { Session } from '../common/guards/session.guard';
+import { ApiError } from '../common/errors/api-error';
+import type { Session } from '../common/interfaces/session.interface';
 import { CatalogService } from '../permissions/catalog.service';
 import { EffectivePermissionsService } from '../permissions/effective-permissions.service';
 import { RolePermission } from '../roles/entities/role-permission.entity';
@@ -13,23 +14,14 @@ import { StaffPermission } from './entities/staff-permission.entity';
 import { StaffRole } from './entities/staff-role.entity';
 
 /**
- * C12 - why an employee can do what they can (FR-064, US10).
+ * The authorization view - why an employee can do what they can.
  *
- * Administrative display only. No service may use it to authorize a request
- * (FR-068): sessions carry their permissions, verified locally.
+ * Administrative display only. No service may use it to authorize a request: sessions carry their permissions, verified locally.
  *
- * Needs only this service's database (FR-093). An employee this gym holds
+ * Needs only this service's database. An employee this gym holds
  * nothing about - no credential, and no assignment or grant, live or removed -
- * is not found, which is also exactly what another gym's employee looks like
- * (AS-3).
+ * is not found, which is also exactly what another gym's employee looks like.
  */
-export interface AuthorizationView {
-  readonly staffId: string;
-  readonly fromRoles: Array<{ roleId: string; roleName: string; protected: boolean; permissions: string[] }>;
-  readonly direct: string[];
-  readonly effective: string[];
-}
-
 @Injectable()
 export class AuthorizationService {
   constructor(
@@ -80,7 +72,7 @@ async function authorizationView(
           roleId: r.id,
           roleName: r.name,
           protected: r.protected,
-          // The protected role holds no composition rows; it is the whole catalog (R-012).
+          // The protected role holds no composition rows; it is the whole catalog.
           permissions: r.protected ? all : await codesOf(r.id),
         })),
       ),

@@ -2,7 +2,7 @@ import { RunningService, type Gym } from '../support/service';
 import { SecretsHarness } from './harness';
 
 /**
- * US8 AS-8: every refused sign-in is logged with its tenant and its outcome,
+ * Every refused sign-in is logged with its tenant and its outcome,
  * and never with the submitted password, the stored hash, the address, or
  * any identifier of the person.
  *

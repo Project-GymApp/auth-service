@@ -1,12 +1,14 @@
 import { Body, Controller, HttpCode, Post } from '@nestjs/common';
-import { Capability, EmailAddress, Secret } from '../common/sensitive';
+import { Capability } from '../common/sensitive/capability';
+import { EmailAddress } from '../common/sensitive/email-address';
+import { Secret } from '../common/sensitive/secret';
 import { RedeemSecretDto } from './dto/redeem-secret.dto';
 import { RedemptionService } from './redemption.service';
 
 /**
  * Setting a secret through an activation or recovery capability. No session:
  * the capability is the authority, and the short code in the link names the
- * gym (research R-003). Bounds on the secret are configuration (FR-020).
+ * gym. Bounds on the secret are configuration.
  *
  * Every value is wrapped in its redacting type the moment it is validated.
  */

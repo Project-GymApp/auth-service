@@ -6,13 +6,12 @@ import { Logger, errorCode } from '../observability/logging';
 /**
  * Owns the broker connection and keeps it alive.
  *
- * The service MUST start and stay ready with the broker unreachable (FR-095,
- * SC-031): `start()` never throws, a drop schedules a reconnect, and readiness
+ * The service MUST start and stay ready with the broker unreachable: `start()` never throws, a drop schedules a reconnect, and readiness
  * is never tied to the broker. Work waits in the outboxes meanwhile.
  *
  * Publishing uses a confirm channel. A publish resolves only once the broker
  * has taken responsibility for the message - the relay deletes a delivery
- * request on exactly that, and on nothing weaker (research R-009).
+ * request on exactly that, and on nothing weaker.
  *
  * Consuming uses a second channel with manual acknowledgement. Handlers are
  * registered once and re-attached after every reconnect, so a broker outage
@@ -87,7 +86,7 @@ export class Broker {
       (msg) => {
         if (!msg) return;
         handler(msg.content).then(
-          // 'dead-letter' is a nack without requeue: the queue's DLX takes it (FR-080).
+          // 'dead-letter' is a nack without requeue: the queue's DLX takes it.
           (verdict) => (verdict === 'ack' ? ch.ack(msg) : ch.nack(msg, false, false)),
           // A handler that throws has not decided; the message goes back to wait.
           () => ch.nack(msg, false, true),

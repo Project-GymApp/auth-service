@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
-import { Secret } from '../../src/common/sensitive';
+import { Secret } from '../../src/common/sensitive/secret';
 import { RunningService, type Gym } from '../support/service';
 
 /**
- * Renewal (FR-034-FR-036, research R-007, US2 AS-2, AS-3, AS-5, SC-013).
+ * Renewal.
  */
 describe('renewal', () => {
   let svc: RunningService;

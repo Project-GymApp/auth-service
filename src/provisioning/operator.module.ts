@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { OwnerController } from './owner.controller';
 import { ProvisioningModule } from './provisioning.module';
 
-/** Provisioning step 4. Served on the operator listener, 9083, and nowhere else (research R-014). */
+/** Provisioning step 4. Served on the operator listener, 9083, and nowhere else. */
 @Module({
   imports: [ProvisioningModule],
   controllers: [OwnerController],

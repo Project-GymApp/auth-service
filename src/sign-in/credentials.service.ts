@@ -3,17 +3,17 @@ import { ConfigService } from '@nestjs/config';
 import type { AppConfig } from '../config/app-config';
 import type { EntityManager } from 'typeorm';
 import { PeopleClient } from '../clients/people.client';
-import { ApiError } from '../common/error.filter';
-import type { Secret } from '../common/sensitive';
+import { ApiError } from '../common/errors/api-error';
+import type { Secret } from '../common/sensitive/secret';
 import { Credential } from './entities/credential.entity';
 import type { ConfirmedStaff } from './interfaces/confirmed-staff.interface';
 
 /**
- * Credentials (FR-002, FR-003, FR-060).
+ * Credentials.
  *
  * A credential is created only for a staff member People has just confirmed
  * active in this tenant. `ConfirmedStaff` can only be obtained from
- * `confirmStaff()`, so creating one without the C4 check does not compile.
+ * `confirmStaff()`, so creating one without the staff-active check does not compile.
  */
 @Injectable()
 export class CredentialsService {
@@ -26,7 +26,7 @@ export class CredentialsService {
     this.bounds = { min: config.get('SECRET_MIN_LENGTH', { infer: true }), max: config.get('SECRET_MAX_LENGTH', { infer: true }) };
   }
 
-  /** C4. Unknown, inactive, or another gym's: one 404 for all three (contracts, edge case). */
+  /** Staff-active. Unknown, inactive, or another gym's: one 404 for all three. */
   async confirmStaff(tenantId: string, staffId: string): Promise<ConfirmedStaff> {
     const staff = await this.people.staffActive(tenantId, staffId);
     if (!staff.found || !staff.active) throw ApiError.notFound();
@@ -54,7 +54,7 @@ export class CredentialsService {
     return { id: existing.id, created: false };
   }
 
-  /** FR-020: length only, no composition rules (research R-004). Counted in characters, not UTF-16 units. */
+  /** Length only, no composition rules. Counted in characters, not UTF-16 units. */
   checkSecretBounds(secret: Secret, field: string): void {
     const { min, max } = this.bounds;
     const length = [...secret.reveal()].length;

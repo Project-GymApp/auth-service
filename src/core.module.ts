@@ -8,7 +8,7 @@ import { MessagingModule } from './messaging/messaging.module';
 import { ObservabilityModule } from './observability/observability.module';
 
 /**
- * Everything the three listeners share, built once (research R-014).
+ * Everything the three listeners share, built once.
  *
  * Nest gives each HTTP application its own container, and this service runs
  * three - one per port, so the operator surface is never mounted where the

@@ -11,7 +11,7 @@ import type { DeliveryPayload } from './interfaces/delivery-payload.interface';
 import { AUTH_EXCHANGE, NOTIFICATION_EXCHANGE, SEND_ROUTING_KEY } from './topology';
 
 /**
- * Drains both outboxes to the broker as a system actor (research R-009, R-010).
+ * Drains both outboxes to the broker as a system actor.
  *
  * Notices: in occurrence order, marked `published_at` after the broker
  * confirms. At-least-once - a crash between confirm and commit republishes,
@@ -20,7 +20,7 @@ import { AUTH_EXCHANGE, NOTIFICATION_EXCHANGE, SEND_ROUTING_KEY } from './topolo
  *
  * Delivery requests: decrypted, published persistent with `expiration` = the
  * time left to `not_after`, and DELETED on the broker's confirm - never marked
- * sent, so once drained the table is empty (SC-005). A failed publish leaves
+ * sent, so once drained the table is empty. A failed publish leaves
  * the row for the next pass. A row past `not_after` is deleted unpublished: an
  * expired capability is worthless to the recipient and dangerous to keep.
  */
@@ -118,7 +118,7 @@ export class Relay {
           const payload = JSON.parse(
             this.cipher.open({ ciphertext: row.ciphertext, iv: row.iv, authTag: row.authTag }, row.id),
           ) as DeliveryPayload;
-          // 005 contracts/delivery.md: eventId is the row id, so a republish
+          // eventId is the row id, so a republish
           // after a crash is recognisably the same request.
           const envelope = {
             eventId: row.id,

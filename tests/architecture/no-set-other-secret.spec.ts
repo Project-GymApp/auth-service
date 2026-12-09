@@ -4,7 +4,7 @@ import { API_CONTROLLERS, OPERATOR_CONTROLLERS } from '../../src/app';
 import { doc, documented, servedRoutes } from '../support/routes';
 
 /**
- * FR-019, SC-011, US9 AS-6: no operation, through any interface, lets anyone
+ * No operation, through any interface, lets anyone
  * set another person's secret - not the operator, not the owner-level role.
  * Two paths set a secret, and each acts on exactly one person it does not
  * choose from the request: the capability's own holder, or the session's own

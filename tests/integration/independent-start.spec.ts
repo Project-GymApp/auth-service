@@ -4,7 +4,7 @@ import { RunningService, boot, testEnv, urlOf } from '../support/service';
 import { waitFor } from '../support/wait';
 
 /**
- * FR-093-FR-095, SC-031: this service starts and is ready with People,
+ * This service starts and is ready with People,
  * Organization and the broker all down; roles and the catalog work, because
  * they need only its own database; recovery still answers 202. And a
  * delivery request written while the broker is away waits in

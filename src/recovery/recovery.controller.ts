@@ -1,13 +1,13 @@
 import { Body, Controller, Post, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { EmailAddress } from '../common/sensitive';
+import { EmailAddress } from '../common/sensitive/email-address';
 import { RecoveryRequestDto } from './dto/recovery-request.dto';
 import { RecoveryService } from './recovery.service';
 
 /**
  * POST /api/v1/auth/recovery - always 202 with no body, sent BEFORE any work
- * is done (research R-008). The work starts once the response has finished,
- * and nothing it does can change what the caller saw (FR-014, SC-008).
+ * is done. The work starts once the response has finished,
+ * and nothing it does can change what the caller saw.
  */
 @Controller('api/v1/auth')
 export class RecoveryController {

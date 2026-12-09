@@ -5,7 +5,7 @@ import { createRemoteJWKSet, decodeProtectedHeader, decodeJwt, jwtVerify } from 
 import { RunningService, urlOf } from '../support/service';
 
 /**
- * Key rotation (FR-041, SC-018, research R-005): three configuration deploys,
+ * Key rotation: three configuration deploys,
  * no code, with one session live throughout and zero verification failures.
  *
  *   1. add the new key - published, not signing; wait the JWKS cache lifetime

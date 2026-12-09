@@ -1,16 +1,16 @@
 import { Body, Controller, Get, HttpCode, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
-import { ApiError } from '../common/error.filter';
+import { ApiError } from '../common/errors/api-error';
 import { RequiresPermission } from '../common/guards/permission.guard';
-import type { AuthenticatedRequest } from '../common/guards/session.guard';
+import type { AuthenticatedRequest } from '../common/interfaces/authenticated-request.interface';
 import { CreateRoleDto } from './dto/create-role.dto';
 import { ListRolesQuery } from './dto/list-roles.query';
 import { RecomposeRoleDto } from './dto/recompose-role.dto';
 import { UpdateRoleDto } from './dto/update-role.dto';
-import { RolesService, type RoleView } from './roles.service';
+import { RolesService } from './roles.service';
+import type { RoleView } from './interfaces/role-view.interface';
 
 /**
- * Roles and their composition (contracts/README.md, *Tenant-facing
- * administration*). The gym is the session's; a role id from another gym is
+ * Roles and their composition. The gym is the session's; a role id from another gym is
  * not found.
  */
 @Controller('api/v1/roles')

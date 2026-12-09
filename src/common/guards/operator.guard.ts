@@ -3,10 +3,10 @@ import { ConfigService } from '@nestjs/config';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { Request } from 'express';
 import type { AppConfig } from '../../config/app-config';
-import { ApiError } from '../error.filter';
+import { ApiError } from '../errors/api-error';
 
 /**
- * The operator guard (FR-061, 002 R-005). Mounted only on port 9083.
+ * The operator guard. Mounted only on port 9083.
  *
  * A static credential in `X-Operator-Credential`, compared in constant time.
  * A request carrying ANY `Authorization` header is refused whatever it holds:

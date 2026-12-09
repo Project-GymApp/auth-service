@@ -5,7 +5,8 @@ import { newCapability, newRefreshToken, sha256, splitTenant } from '../../src/c
 import { OutboxCipher } from '../../src/crypto/outbox-cipher.service';
 import { SigningKeys } from '../../src/crypto/signing-keys.service';
 import { ISSUER, SessionTokens } from '../../src/crypto/session-token.service';
-import { RefreshToken, Secret } from '../../src/common/sensitive';
+import { RefreshToken } from '../../src/common/sensitive/refresh-token';
+import { Secret } from '../../src/common/sensitive/secret';
 
 const pem = (bits: number) =>
   generateKeyPairSync('rsa', { modulusLength: bits }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();

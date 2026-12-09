@@ -1,11 +1,11 @@
 import { Logger } from '../../src/observability/logging';
-import { Secret } from '../../src/common/sensitive';
+import { Secret } from '../../src/common/sensitive/secret';
 import { SecretsHarness } from './harness';
 import { RunningService } from '../support/service';
 import { SCENARIOS, REQUIRED_PATHS } from './scenarios';
 
 /**
- * FR-004, SC-003-SC-006. Written before the code it guards.
+ * Written before the code it guards.
  *
  * Every path in REQUIRED_PATHS - success AND every failure - must have a
  * scenario that runs it end to end and then proves no secret escaped. Until a

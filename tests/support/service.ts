@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import type { INestApplication, INestApplicationContext } from '@nestjs/common';
 import type { Client } from 'pg';
-import { type Listeners, createCore, serve, shutdown } from '../../src/app';
+import { createCore, serve, shutdown } from '../../src/app';
+import type { Listeners } from '../../src/common/interfaces/listeners.interface';
 import { RecoveryService } from '../../src/recovery/recovery.service';
 import { OutboxCipher } from '../../src/crypto/outbox-cipher.service';
 import { SessionTokens } from '../../src/crypto/session-token.service';
@@ -17,7 +18,7 @@ import { Relay } from '../../src/messaging/relay.service';
 import { Metrics } from '../../src/observability/metrics';
 import { CatalogService } from '../../src/permissions/catalog.service';
 import { PasswordService } from '../../src/crypto/password.service';
-import { Secret } from '../../src/common/sensitive';
+import { Secret } from '../../src/common/sensitive/secret';
 import { appUrl, ownerUrl, rawClient } from './db';
 import { Stubs, type StubPerson, type StubTenant } from './stubs';
 import { waitFor } from './wait';
@@ -30,7 +31,7 @@ import { waitFor } from './wait';
  */
 export const OPERATOR_CREDENTIAL = 'operator-credential-for-tests-0123456789';
 
-/** The token endpoint as callers name it: every client assertion's `aud` (001 C21). */
+/** The token endpoint as callers name it: every client assertion's `aud`. */
 export const TOKEN_ENDPOINT_URL = 'http://auth-service:8083/internal/v1/oauth/token';
 
 /**
@@ -52,7 +53,7 @@ export function testEnv(over: Record<string, string> = {}): NodeJS.ProcessEnv {
   writeFileSync(join(dir, 'k-1.pem'), pem);
   const clients = mkdtempSync(join(tmpdir(), 'auth-clients-'));
   writeFileSync(join(clients, `${testClient().id}.${testClient().kid}.pem`), testClient().publicPem);
-  // The same key also stands in for Platform Subscription (010), which calls C32.
+  // The same key also stands in for Platform Subscription, which calls owner provisioning.
   writeFileSync(join(clients, `platform-subscription.${testClient().kid}.pem`), testClient().publicPem);
   return {
     AUTH_SERVICE_CLIENTS_DIR: clients,
@@ -145,7 +146,7 @@ export class RunningService {
     await waitFor(() => w.broker.isConnected, 10_000, 'broker');
     const svc = new RunningService(core, l, stubs, await rawClient(ownerUrl()), env);
     // People and Organization refuse any caller without a service token this
-    // service signed (001 C21) - so every test proves FR-105 as it goes.
+    // service signed - so every test proves its outbound calls carry one.
     // Through svc.w, so a restart's reloaded keys are the ones checked.
     stubs.publicKey = (kid) => svc.w.keys.publicKey(kid);
     return svc;

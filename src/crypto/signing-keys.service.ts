@@ -5,7 +5,7 @@ import { exportJWK, type JWK } from 'jose';
 import type { SigningKey } from './interfaces/signing-key.interface';
 
 /**
- * Signing keys (research R-005): every `<kid>.pem` in AUTH_SIGNING_KEYS_DIR is
+ * Signing keys: every `<kid>.pem` in AUTH_SIGNING_KEYS_DIR is
  * loaded and published; AUTH_SIGNING_KID names the one that signs.
  *
  * Rotation is three configuration deploys and no code: add a key (published,
@@ -60,7 +60,7 @@ export class SigningKeys {
     return this.keys.get(kid)?.publicKey;
   }
 
-  /** C13: the public half of every key present, signer or not. */
+  /** The JWKS: the public half of every key present, signer or not. */
   async jwks(): Promise<{ keys: JWK[] }> {
     const keys: JWK[] = [];
     for (const k of this.keys.values()) {

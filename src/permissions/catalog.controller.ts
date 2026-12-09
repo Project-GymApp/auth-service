@@ -3,8 +3,8 @@ import { RequiresSession } from '../common/guards/permission.guard';
 import { CatalogService } from './catalog.service';
 
 /**
- * The platform catalog, readable by any session (FR-089). There is no write
- * route, and the application's database role could not honour one (SC-022).
+ * The platform catalog, readable by any session. There is no write
+ * route, and the application's database role could not honour one.
  */
 @Controller('api/v1/permissions')
 export class CatalogController {

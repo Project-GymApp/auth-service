@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import type { Sealed } from './interfaces/sealed.interface';
 
 /**
- * Encrypts delivery requests at rest (research R-009).
+ * Encrypts delivery requests at rest.
  *
  * AES-256-GCM, a fresh 12-byte IV per row, under AUTH_OUTBOX_KEY - which is
  * configuration, never in the database. A deleted tuple survives in WAL and

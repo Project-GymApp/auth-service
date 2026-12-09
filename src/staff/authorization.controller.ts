@@ -1,12 +1,12 @@
 import { Controller, Get, Param, Req } from '@nestjs/common';
 import { RequiresPermission } from '../common/guards/permission.guard';
-import type { AuthenticatedRequest } from '../common/guards/session.guard';
-import { AuthorizationService, type AuthorizationView } from './authorization.service';
+import type { AuthenticatedRequest } from '../common/interfaces/authenticated-request.interface';
+import { AuthorizationService } from './authorization.service';
+import type { AuthorizationView } from './interfaces/authorization-view.interface';
 
 /**
- * C12 - GET /api/v1/staff/{staffId}/authorization. For the owner's
- * administration screen only: it is NOT for authorizing a request (FR-064,
- * FR-068, US10 AS-2). A service that wants to know what a caller may do reads
+ * GET /api/v1/staff/{staffId}/authorization. For the owner's
+ * administration screen only: it is NOT for authorizing a request. A service that wants to know what a caller may do reads
  * the `perms` claim of the session it was handed.
  */
 @Controller('api/v1/staff')

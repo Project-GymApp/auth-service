@@ -5,13 +5,13 @@ import { Permission } from './entities/permission.entity';
 import type { CatalogEntry } from './interfaces/catalog-entry.interface';
 
 /**
- * The permission catalog, read once and cached (research R-013). It changes
+ * The permission catalog, read once and cached. It changes
  * only by migration, so a restart is the refresh. Loaded on start when the
  * database is up, otherwise on first use - the service starts with its
- * database down and reports not ready until it returns (FR-095).
+ * database down and reports not ready until it returns.
  *
  * Read-only by grant: the application role holds SELECT and nothing else on
- * `permissions`, so no tenant operation can alter it (SC-022).
+ * `permissions`, so no tenant operation can alter it.
  */
 @Injectable()
 export class CatalogService implements OnApplicationBootstrap {

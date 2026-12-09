@@ -1,15 +1,15 @@
 import { isUUID } from 'class-validator';
 import { Body, Controller, HttpCode, Param, Put, UseGuards } from '@nestjs/common';
-import { ApiError } from '../common/error.filter';
+import { ApiError } from '../common/errors/api-error';
 import { OperatorGuard } from '../common/guards/operator.guard';
-import { EmailAddress } from '../common/sensitive';
+import { EmailAddress } from '../common/sensitive/email-address';
 import { ProvisionOwnerDto } from './dto/provision-owner.dto';
 import { ProvisioningService } from './provisioning.service';
 
 /**
  * Provisioning step 4 - port 9083 only, behind the operator credential, and
- * refused to any staff session (FR-061). The response names no address and
- * carries no secret (FR-011).
+ * refused to any staff session. The response names no address and
+ * carries no secret.
  */
 @Controller('operator/v1/tenants')
 @UseGuards(OperatorGuard)

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { RunningService, type Gym } from '../support/service';
 
 /**
- * SC-007, US8 AS-1-AS-3, FR-027, research R-004, R-006: every sign-in
+ * Every sign-in
  * refusal class answers the same status and body, and costs the same time -
  * so neither the answer nor a stopwatch tells a caller why it failed, which
  * would be a fact about a person.

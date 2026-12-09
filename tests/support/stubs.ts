@@ -4,8 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { type JWTPayload, jwtVerify, type KeyLike } from 'jose';
 
 /**
- * Stub People and Organization servers built from their published contracts
- * (001 synchronous-apis.md: C1, C4, C7, C7a, C18; research R-017).
+ * Stub People and Organization servers built from their published contracts.
  *
  * Each side can be told to answer, refuse (503) or hang past the caller's
  * timeout. Every request is recorded - path, headers and body - so the
@@ -46,7 +45,7 @@ export class Stubs {
   /** Answers in place of the contract, for a provider misbehaving in a specific way. */
   override?: (service: 'people' | 'organization', path: string) => [number, unknown] | undefined;
   /**
-   * When set, both stubs verify the caller as 001 C21 requires of every
+   * When set, both stubs verify the caller as the platform requires of every
    * internal contract: a service token signed by a key this resolves, for
    * their own audience, carrying the contract's scope. 401 otherwise, 403
    * without the scope. Unset, they accept any caller - for tests that build
@@ -126,7 +125,7 @@ export class Stubs {
     );
   }
 
-  /** C21's verification steps; the refusing status, or undefined to proceed. */
+  /** The service-token verification steps; the refusing status, or undefined to proceed. */
   private async authorized(service: 'people' | 'organization', req: IncomingMessage): Promise<number | undefined> {
     if (!this.publicKey) return undefined;
     const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1];
@@ -153,14 +152,14 @@ export class Stubs {
   private people(req: IncomingMessage, body: string): [number, unknown] {
     const url = req.url ?? '';
     if (req.method === 'POST' && url === '/internal/v1/people/resolve-login') {
-      // C1: always 200.
+      // Always 200.
       const { tenantId, email } = JSON.parse(body || '{}') as { tenantId?: string; email?: string };
       const p = this.persons.find((x) => x.tenantId === tenantId && x.email.toLowerCase() === email?.toLowerCase());
       return [200, p ? { found: true, userId: p.userId, staffId: p.staffId, staffStatus: p.staffStatus } : { found: false }];
     }
     const active = /^\/internal\/v1\/staff\/([^/]+)\/active$/.exec(url);
     if (req.method === 'GET' && active) {
-      // C4: tenant header required; 404 for unknown or another tenant's.
+      // Tenant header required; 404 for unknown or another tenant's.
       const tenantId = req.headers['x-virtue-tenant-id'];
       if (typeof tenantId !== 'string') return [400, { title: 'tenant header missing' }];
       const p = this.persons.find((x) => x.tenantId === tenantId && x.staffId === active[1]);
@@ -194,7 +193,7 @@ function send(res: ServerResponse, status: number, payload: unknown): void {
   res.end(JSON.stringify(payload));
 }
 
-/** The C21 scope each stubbed contract requires. */
+/** The scope each stubbed contract requires. */
 function scopeOf(service: 'people' | 'organization', url: string): string {
   if (service === 'people') return url.endsWith('/resolve-login') ? 'people:resolve-login' : 'people:staff-active';
   if (url.includes('/by-slug/')) return 'organization:tenant-by-slug';

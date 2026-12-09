@@ -17,7 +17,7 @@ import { tenantSuspendedConsumer } from './consumers/tenant-suspended.consumer';
 
 /**
  * The broker, both outboxes' relay, and People's and Organization's notices
- * this service acts on (research R-009 to R-011).
+ * this service acts on.
  *
  * At bootstrap: connect (never throws - the service runs with the broker
  * down), register the consumers so every reconnect re-attaches them, start

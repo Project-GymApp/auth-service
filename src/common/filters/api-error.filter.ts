@@ -1,12 +1,13 @@
 import { type ArgumentsHost, Catch, type ExceptionFilter, HttpException } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { currentContext } from '../observability/correlation';
-import { Logger, errorCode } from '../observability/logging';
-import { DependencyUnavailable } from '../clients/http';
+import { currentContext } from '../../observability/correlation';
+import { Logger, errorCode } from '../../observability/logging';
+import { DependencyUnavailable } from '../../clients/errors/dependency-unavailable';
+import { ApiError } from '../errors/api-error';
 
 /**
- * 001's error shape (001 contracts/README.md, *Error shape*) for every
- * response that is not a success.
+ * The platform's problem-details shape for every response that is not a
+ * success.
  *
  * Two rules carry the weight:
  * - Not found and another tenant's record are one response, `404`, built by
@@ -16,35 +17,6 @@ import { DependencyUnavailable } from '../clients/http';
  *   a password - so only ApiError's own fixed text ever reaches a response.
  */
 const TYPE_BASE = 'https://virtue.app/errors/';
-
-export class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    readonly slug: string,
-    readonly title: string,
-    readonly detail?: string,
-    readonly fields: readonly string[] = [],
-  ) {
-    super(title);
-  }
-
-  /** Unknown, inactive, or another gym's - indistinguishable on purpose. */
-  static notFound(): ApiError {
-    return new ApiError(404, 'not-found', 'Not found');
-  }
-
-  static unauthorized(slug = 'unauthorized', title = 'Authentication required'): ApiError {
-    return new ApiError(401, slug, title);
-  }
-
-  static forbidden(): ApiError {
-    return new ApiError(403, 'forbidden', 'Permission required');
-  }
-
-  static dependencyUnavailable(): ApiError {
-    return new ApiError(503, 'dependency-unavailable', 'A required service is unavailable', 'Safe to retry.');
-  }
-}
 
 const GENERIC: Record<number, [string, string]> = {
   400: ['bad-request', 'Malformed request'],
@@ -58,7 +30,7 @@ const GENERIC: Record<number, [string, string]> = {
 };
 
 @Catch()
-export class ErrorFilter implements ExceptionFilter {
+export class ApiErrorFilter implements ExceptionFilter {
   private readonly log = new Logger('http');
 
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -73,7 +45,7 @@ export class ErrorFilter implements ExceptionFilter {
     let fields: readonly string[] = [];
 
     if (exception instanceof DependencyUnavailable) {
-      // A consumed contract failed and nothing proceeded (FR-071). Paths that
+      // A consumed contract failed and nothing proceeded. Paths that
       // must refuse uniformly instead (sign-in) catch it before it gets here.
       exception = ApiError.dependencyUnavailable();
     }

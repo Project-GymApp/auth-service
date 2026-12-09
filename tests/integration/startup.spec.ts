@@ -4,9 +4,8 @@ import { appUrl } from '../support/db';
 import { boot, testEnv, urlOf } from '../support/service';
 
 /**
- * The Phase 2 checkpoint: the service starts with nothing else running,
- * reports live, and is ready exactly when its own database is (FR-095,
- * SC-031). Bad configuration refuses to start without echoing a value.
+ * The service starts with nothing else running,
+ * reports live, and is ready exactly when its own database is. Bad configuration refuses to start without echoing a value.
  */
 const env = testEnv;
 const url = urlOf;
@@ -49,7 +48,7 @@ describe('startup', () => {
         details: { database: { status: 'down' } },
       });
 
-      // Unknown routes answer in 001's error shape, with a correlation id.
+      // Unknown routes answer in the problem-details shape, with a correlation id.
       const res = await fetch(url(application, '/api/v1/nothing-here'), {
         headers: { traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01' },
       });

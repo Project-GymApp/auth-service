@@ -1,16 +1,16 @@
 import { Body, Controller, HttpCode, Post, Req } from '@nestjs/common';
 import { RequiresSession } from '../common/guards/permission.guard';
-import type { AuthenticatedRequest } from '../common/guards/session.guard';
-import { EmailAddress, Secret } from '../common/sensitive';
+import type { AuthenticatedRequest } from '../common/interfaces/authenticated-request.interface';
+import { EmailAddress } from '../common/sensitive/email-address';
+import { Secret } from '../common/sensitive/secret';
 import type { TokenResponse } from '../sessions/interfaces/token-response.interface';
 import { toTokenResponse } from '../sessions/token-response';
 import { ChangeService } from './change.service';
 import { ChangeSecretDto } from './dto/change-secret.dto';
 
 /**
- * POST /api/v1/auth/secret/change - the session's own subject only (FR-018,
- * FR-019). Answers a fresh pair: the caller stays signed in, every other
- * session of theirs stops renewing (research R-015).
+ * POST /api/v1/auth/secret/change - the session's own subject only. Answers a fresh pair: the caller stays signed in, every other
+ * session of theirs stops renewing.
  */
 @Controller('api/v1/auth/secret')
 export class ChangeController {

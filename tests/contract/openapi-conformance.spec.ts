@@ -3,7 +3,7 @@ import { API_CONTROLLERS, OPERATOR_CONTROLLERS } from '../../src/app';
 import { doc, documented, servedRoutes } from '../support/routes';
 
 /**
- * T043 (FR-067, Constitution V). openapi/auth.yaml is the published contract;
+ * T043. openapi/auth.yaml is the published contract;
  * every provider contract test is written against it.
  *
  * Every route the application serves must be in the document with the same

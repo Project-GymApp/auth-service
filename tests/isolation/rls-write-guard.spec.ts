@@ -3,7 +3,7 @@ import type { Client } from 'pg';
 import { type SeededTenant, TENANT_SCOPED, appUrl, inTenant, ownerUrl, rawClient, seedTenant } from '../support/db';
 
 /**
- * Ported from 002's RlsWriteGuardTest.
+ * Ported from Organization's RlsWriteGuardTest.
  *
  * A read-only policy passes every read test and still lets one tenant plant
  * rows in another. WITH CHECK is what stops it.

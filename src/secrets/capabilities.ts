@@ -1,11 +1,11 @@
 import type { EntityManager } from 'typeorm';
 import { newCapability, sha256 } from '../crypto/tokens';
-import type { Capability } from '../common/sensitive';
+import type { Capability } from '../common/sensitive/capability';
 import { Credential } from '../sign-in/entities/credential.entity';
 import { SecretCapability } from './entities/secret-capability.entity';
 
 /**
- * Secret-setting capabilities (FR-009, FR-010, research R-008).
+ * Secret-setting capabilities.
  *
  * Stored as SHA-256 only. Issuing one supersedes every live one of the same
  * credential, so only the newest link ever works. Expiry is `expires_at`,

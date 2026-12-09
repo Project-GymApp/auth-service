@@ -6,7 +6,7 @@ import { RunningService, urlOf } from '../support/service';
 import { expectConforms } from '../support/openapi';
 
 /**
- * C13 against openapi/auth.yaml (FR-031, FR-065, research R-005): every key
+ * The JWKS against openapi/auth.yaml: every key
  * present is published, cacheable for five minutes, and nothing private.
  */
 const PATH = '/internal/v1/.well-known/jwks.json';

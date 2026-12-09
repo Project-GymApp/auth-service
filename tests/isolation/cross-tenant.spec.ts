@@ -5,8 +5,7 @@ import { documented, servedRoutes } from '../support/routes';
 import { RunningService, type Gym } from '../support/service';
 
 /**
- * Cross-tenant suite (FR-084, FR-086, SC-001, US5 AS-1, AS-2; 002
- * isolation-pattern).
+ * Cross-tenant suite.
  *
  * Gym A acts against gym B through every route the application serves. Each
  * attempt must answer 404 or the uniform refusal and leave every one of B's
@@ -220,7 +219,7 @@ const CASES: Record<string, (ctx: Ctx) => Promise<void>> = {
   },
 };
 
-/** The same token, with another gym's id where its tenant prefix goes (research R-003). */
+/** The same token, with another gym's id where its tenant prefix goes. */
 function withTenantPrefix(token: string, tenantId: string): string {
   const bytes = Buffer.from(token, 'base64url');
   Buffer.from(tenantId.replace(/-/g, ''), 'hex').copy(bytes, 0);

@@ -6,8 +6,7 @@ import { waitFor } from '../support/wait';
 import { SecretsHarness } from './harness';
 
 /**
- * The paths FR-004 and SC-003-SC-006 require proven, success and failure
- * alike. Each phase that builds a path registers its scenario here: run the
+ * Every path that handles a secret, success and failure alike. Each phase that builds a path registers its scenario here: run the
  * path end to end under a SecretsHarness, drain the relay, assert clean and
  * assert delivery_outbox empty.
  */
@@ -325,8 +324,8 @@ function redeem(svc: RunningService, tenantSlug: string, capability: string, ema
 /**
  * Runs `action` under capture, drains the relay, then searches everything.
  *
- * Three places legitimately carry a watched value, and only these: the C1
- * body to People (FR-070), the delivery request to Notification (FR-009a),
+ * Three places legitimately carry a watched value, and only these: the
+ * resolve-login body to People, the delivery request to Notification,
  * and a token pair handed back to the person who asked for it. Each is
  * allowed by name.
  */

@@ -7,23 +7,23 @@ import { SessionTokens } from '../crypto/session-token.service';
 import { newRefreshToken, sha256, splitTenant } from '../crypto/tokens';
 import { PeopleClient } from '../clients/people.client';
 import { OrganizationClient } from '../clients/organization.client';
-import { DependencyUnavailable } from '../clients/http';
+import { DependencyUnavailable } from '../clients/errors/dependency-unavailable';
 import { OutboxService } from '../messaging/outbox.service';
 import { Metrics } from '../observability/metrics';
 import { setContextTenant } from '../observability/correlation';
-import { ApiError } from '../common/error.filter';
-import type { RefreshToken } from '../common/sensitive';
+import { ApiError } from '../common/errors/api-error';
+import type { RefreshToken } from '../common/sensitive/refresh-token';
 import { EffectivePermissionsService } from '../permissions/effective-permissions.service';
 import { Credential } from '../sign-in/entities/credential.entity';
 import { RefreshTokenRecord } from './entities/refresh-token.entity';
 import type { TokenPair } from './interfaces/token-pair.interface';
 
 /**
- * Sessions: issuance, renewal and sign-out (FR-030-FR-038, research R-007).
+ * Sessions: issuance, renewal and sign-out.
  *
  * A refresh token is stored as its SHA-256 and carries its tenant as a
  * prefix, so renewal can scope its lookup under row-level security before
- * any session exists (R-003). Its 12 hours run from sign-in: a successor
+ * any session exists. Its 12 hours run from sign-in: a successor
  * inherits its predecessor's expiry, so renewal cannot outlast the shift.
  */
 interface SessionSubject {
@@ -81,7 +81,7 @@ export class SessionsService {
    * Inside the caller's transaction: resolve permissions, store a refresh
    * token expiring at `expiresAt` (new: now + shift; rotated: inherited), and
    * sign the access token. Permissions are resolved here and only here and at
-   * renewal (FR-052).
+   * renewal.
    */
   async issue(em: EntityManager, subject: SessionSubject, expiresAt?: Date): Promise<TokenPair> {
     const perms = await this.permissions.resolve(em, subject.staffId);
@@ -129,7 +129,7 @@ export class SessionsService {
           this.organization.status(tenantId),
         ]);
       } catch (err) {
-        // Fail closed (FR-028), and leave the token for when they return.
+        // Fail closed, and leave the token for when they return.
         if (err instanceof DependencyUnavailable) throw Object.assign(cannotRenew(), { dependency: true });
         throw err;
       }
@@ -156,7 +156,7 @@ export class SessionsService {
   }
 
   /**
-   * Sign-out retires the presented token (FR-037). The answer is the same
+   * Sign-out retires the presented token. The answer is the same
    * whether or not it was live; the notice is written only when it was.
    */
   async signOut(token: RefreshToken): Promise<void> {

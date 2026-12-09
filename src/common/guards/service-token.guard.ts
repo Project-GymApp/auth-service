@@ -11,10 +11,10 @@ import { type JWTHeaderParameters, jwtVerify } from 'jose';
 import type { Request } from 'express';
 import { ISSUER } from '../../crypto/session-token.service';
 import { SigningKeys } from '../../crypto/signing-keys.service';
-import { ApiError } from '../error.filter';
+import { ApiError } from '../errors/api-error';
 
 /**
- * `@RequiresScope(scope)` - a service token (001 C21) issued by this service
+ * `@RequiresScope(scope)` - a service token issued by this service
  * for audience `auth`, carrying `scope`. Verified locally against the signing
  * keys: typ `svc+jwt`, `token_use: service`, this issuer, RS256 only. Never
  * interchangeable with a staff session, which has neither.

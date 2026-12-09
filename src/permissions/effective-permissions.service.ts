@@ -9,7 +9,7 @@ import { CatalogService } from './catalog.service';
  *   ∪ codes of live compositions of live assignments to ACTIVE roles
  *   ∪ live direct grants
  *
- * Resolved at sign-in and renewal only (FR-052), never stored. Runs inside
+ * Resolved at sign-in and renewal only, never stored. Runs inside
  * the caller's tenant transaction, so row-level security scopes every
  * table read here to that tenant. A deactivated role grants nothing, but its
  * assignments survive, so reactivating it restores them.
@@ -41,7 +41,7 @@ export class EffectivePermissionsService {
       [staffId],
     );
     const { owner, codes } = rows[0];
-    // The protected role has no composition rows; it is the catalog (R-012).
+    // The protected role has no composition rows; it is the catalog.
     const all = owner ? [...(await this.catalog.all()), ...codes] : codes;
     return [...new Set(all)].sort();
   }
