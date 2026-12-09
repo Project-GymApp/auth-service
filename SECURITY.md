@@ -25,6 +25,26 @@ for every internal contract, not only sessions. The same rotation answers both.
 copy impersonates nobody. Its integrity matters instead - whoever can add a file there can register a
 key under a client id C21's table grants. Mount it read-only, like the signing keys.
 
+## Password hashing
+
+Passwords are hashed with **Argon2id at OWASP's minimum: 19 MiB memory, 2 iterations, 1 lane**
+(`src/crypto/password.service.ts`). The stored value is the self-describing PHC string,
+`$argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>`, so raising the parameters later needs no new column.
+Input is NFKC-normalised; Argon2 does not truncate, so every one of the up to 128 characters counts.
+
+- **No rehash on sign-in.** Only activation or recovery redemption and the self-service change write
+  a stored hash. Raising the parameters takes effect for each person at their next change.
+- **The decoy.** When there is no credential, no secret yet, a lock, or a stored value that cannot be
+  parsed, the password is verified against a decoy hashed from 32 random bytes at start, then
+  refused - one Argon2
+  verification either way, so the work done does not reveal whether the account exists.
+- **The 200 ms floor.** One Argon2 verification takes about 20 ms, too little to hide the lookups and
+  the failure count a wrong password costs. Every sign-in refusal is therefore held until 200 ms after
+  the request began. A refusal path slower than that (a dependency near its timeout) is not hidden;
+  `tests/enumeration` bounds the difference at 20%.
+- **Memory.** Each concurrent verification takes 19 MiB; size the instance for the sign-in
+  concurrency it must absorb.
+
 ## Internal calls depend on this service
 
 Since C21, a service with no cached token cannot call another's internal contract without this one.

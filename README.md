@@ -12,10 +12,11 @@ Specification: `specs/004-auth-service` in the Virtue SaaS repository: `spec.md`
 
 ## Architecture
 
-NestJS 11 on Node 24 · PostgreSQL through `pg` (no ORM) · RabbitMQ through `amqplib` · `jose` for
-RS256 · `@nestjs/config` and `class-validator` for configuration and request bodies, `zod` for
-consumed responses, token claims and broker messages · `@nestjs/terminus` for health ·
-`node:crypto` for scrypt, token hashing and the outbox cipher.
+NestJS 11 on Node 24 · PostgreSQL through TypeORM (own `DataSource`, no `@nestjs/typeorm`) ·
+RabbitMQ through `amqplib` · People and Organization through `@nestjs/axios` · `jose` for RS256 ·
+`@nestjs/config` and `class-validator` for configuration, request bodies, consumed answers, token
+claims and broker messages (`parseAs`) · `@nestjs/terminus` for health · `argon2` for passwords ·
+`node:crypto` for token hashing and the outbox cipher.
 
 | Port | Surface |
 |---|---|
@@ -24,7 +25,7 @@ consumed responses, token claims and broker messages · `@nestjs/terminus` for h
 | `8183` | `/health/live`, `/health/ready` (own database only), `/metrics` |
 
 Each port is its own Nest application over one shared core (`core.module.ts`, a standalone
-application context): configuration, the pool, keys, clients, broker, relay and metrics exist once.
+application context): configuration, the data source, keys, clients, broker, relay and metrics exist once.
 `app.ts` decides which feature modules each listener imports, so the operator module is never
 mounted on 8083.
 
@@ -33,34 +34,58 @@ src/
   main.ts           core, then the three listeners; listeners close before the core
   app.ts            createCore(), serve(): which modules each port imports (R-014)
   core.module.ts    CoreModule (config, database, crypto, clients, messaging, observability)
-                    and SharedModule, which hands its instances to each listener
-  auth/             sign-in, renewal, sign-out, activation, recovery, self-service change;
-                    credentials, capabilities, lockout
+  shared.module.ts  SharedModule, which hands the core's instances to each listener
+  sign-in/          sign-in, credentials, lockout
+  sessions/         renewal and sign-out; the refresh token's whole life
+  recovery/         recovery requests
+  secrets/          activation and recovery redemption, self-service change, capabilities
   roles/            roles and their composition, the protected role
   staff/            assignments, direct grants, the authorization view (C12)
   permissions/      the catalog (cached), effective permissions
+  service-credentials/  C21 token endpoint, the client registry, the grants table
+  owner-access/     owner access for self sign-up (C32)
   jwks/             C13
-  operator/         provisioning step 4 - imported by the 9083 listener only
+  provisioning/     provisioning step 4 - imported by the 9083 listener only
   health/           Terminus liveness and readiness (own database only), /metrics - 8183
-  common/           error filter, ValidationPipe, guards and @RequiresPermission,
-                    sensitive.ts (Secret, Capability, RefreshToken, EmailAddress - redact on
-                    every serialisation)
+  common/           errors and ApiErrorFilter, validation (ValidationPipe, parseAs), guards and
+                    @RequiresPermission, origin rate limit; sensitive/ (Secret, Capability,
+                    RefreshToken, EmailAddress - redact on every serialisation)
   config/           AppConfig - every variable validated at start, named but never echoed
-  database/         db.ts - withTenant() and asSystem(), the only route to a client; migrate.ts
-  crypto/           scrypt, opaque tokens, RS256 signing keys and sessions, the outbox cipher
+  database/         TenantTransaction (run/system), the data source, naming strategy, migrate.ts;
+                    migrations/ (sql/ carries the SQL: table and its row-level-security policy
+                    always in one file)
+  crypto/           Argon2id passwords, opaque tokens, RS256 signing keys and sessions, service
+                    tokens, the outbox cipher
   messaging/        notice outbox, encrypted delivery outbox, relay, consumers, broker topology
-  clients/          People C1, C4 · Organization C7, C7a, C18 - 2 s, no retries
+  clients/          People C1, C4 · Organization C7, C7a, C18 over HttpService - 2 s, no retries,
+                    answers read through dto/
   observability/    structured logs, metrics with a tenant label, correlation
-migrations/         NNN_*.sql - table and its row-level-security policy always in one file
 openapi/auth.yaml   the published contract; tests/contract/openapi-conformance.spec.ts holds code to it
 ```
+
+Each feature folder follows Virtue SaaS `specs/011-nestjs-refactor/contracts/service-template.md`:
+one building block per file, DTOs in `dto/`, entities in `entities/`, exported types in
+`interfaces/`. `tests/architecture/structure.spec.ts` holds it.
+
+### Persistence
+
+Every unit of work runs through `TenantTransaction`: `run(tenantId, em => ...)` opens a transaction
+whose first statement fixes the gym (`set_config('virtue.tenant_id', ..., true)`); `system(em => ...)`
+fixes none, so it reaches only `outbox`, `delivery_outbox` and `permissions`. Repositories and query
+builders come only from that `em`; nothing injects a repository or touches `DataSource` outside
+`src/database/` (`tests/architecture/db-access.spec.ts`). Hand-written SQL remains in two places,
+each commented: readiness and effective permissions. Renewal rotates under a row lock
+(`pessimistic_write`); the relay picks with `skip_locked`.
+
+`pnpm migrate` runs the TypeORM migrations in `src/database/migrations/` as the owner, each carrying
+its SQL file from `sql/` unchanged; history is TypeORM's `migrations` table.
 
 ## What this service must never have
 
 A change that introduces any of these is wrong, however convenient:
 
-1. **A database client obtained outside `withTenant()` or `asSystem()`.** The pool is not exported.
-   ESLint and `tests/architecture/db-access.spec.ts` enforce it.
+1. **A database connection, repository or query obtained outside `TenantTransaction`.** The data
+   source is not exported. ESLint and `tests/architecture/db-access.spec.ts` enforce it.
 2. **`BYPASSRLS`, a security-definer lookup, or `DELETE` on any table but `credentials`,
    `delivery_outbox` and `client_assertions`** (used service-assertion ids, dropped once expired - not
    history). `tests/isolation/database-role.spec.ts` asserts it.
@@ -69,7 +94,8 @@ A change that introduces any of these is wrong, however convenient:
 4. **An operation that sets another person's secret, deletes a role, reads a stored hash, or writes
    the catalog.** `tests/architecture/no-set-other-secret.spec.ts` checks the first;
    `tests/integration/roles.spec.ts` shows the catalog is read-only down to the database grant.
-5. **An ORM, a cache, Redis, a job library or a processed-events table.** ESLint refuses the imports.
+5. **A second ORM, an injected repository, a cache, Redis, a job library or a processed-events
+   table.** ESLint refuses the imports.
 
 ## Local development
 
