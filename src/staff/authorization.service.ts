@@ -45,8 +45,9 @@ async function authorizationView(
   if (!isUUID(staffId, 'loose')) throw ApiError.notFound();
   const staff = staffId.toLowerCase();
   return db.run(session.tenantId, async (em) => {
+    const credential = await em.findOneBy(Credential, { staffId: staff });
     const known =
-      (await em.exists(Credential, { where: { staffId: staff } })) ||
+      credential !== null ||
       (await em.exists(StaffRole, { where: { staffId: staff } })) ||
       (await em.exists(StaffPermission, { where: { staffId: staff } }));
     if (!known) throw ApiError.notFound();
@@ -67,6 +68,7 @@ async function authorizationView(
     const codesOf = (roleId: string) => catalog.codes(composition.filter((c) => c.roleId === roleId).map((c) => c.permissionId));
     return {
       staffId: staff,
+      access: credential === null ? 'NONE' : credential.passwordHash === null ? 'PENDING' : 'ACTIVE',
       fromRoles: await Promise.all(
         roles.map(async (r) => ({
           roleId: r.id,

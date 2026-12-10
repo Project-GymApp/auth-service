@@ -9,7 +9,7 @@ import { RunningService, type Gym } from '../support/service';
 interface Op {
   readonly name: string;
   readonly code: string | null; // null: any session
-  readonly request: (ids: { roleId: string; staffId: string }) => { method: string; path: string; body?: unknown };
+  readonly request: (ids: { roleId: string; staffId: string; email: string }) => { method: string; path: string; body?: unknown };
 }
 
 const OPS: Op[] = [
@@ -39,6 +39,11 @@ const OPS: Op[] = [
     request: ({ staffId }) => ({ method: 'GET', path: `/api/v1/staff/${staffId}/authorization` }),
   },
   {
+    name: 'give an employee access',
+    code: 'staff_authorization.write',
+    request: ({ staffId, email }) => ({ method: 'POST', path: `/api/v1/staff/${staffId}/access`, body: { email, displayName: 'Ana' } }),
+  },
+  {
     name: 'assign a role',
     code: 'staff_authorization.write',
     request: ({ roleId, staffId }) => ({ method: 'PUT', path: `/api/v1/staff/${staffId}/roles/${roleId}` }),
@@ -63,7 +68,7 @@ const OPS: Op[] = [
 describe('permission checks', () => {
   let svc: RunningService;
   let gym: Gym & { secret: string };
-  let ids: { roleId: string; staffId: string };
+  let ids: { roleId: string; staffId: string; email: string };
   let all: readonly string[];
 
   beforeAll(async () => {
@@ -72,7 +77,8 @@ describe('permission checks', () => {
     all = await svc.w.catalog.all();
     const owner = (await svc.session(gym, gym.secret)).accessToken;
     const created = await svc.authed(owner, '/api/v1/roles', { method: 'POST', body: { name: 'Checked', permissions: [] } });
-    ids = { roleId: ((await created.json()) as { roleId: string }).roleId, staffId: svc.stubs.addStaff(gym.tenant.tenantId).staffId! };
+    const staff = svc.stubs.addStaff(gym.tenant.tenantId);
+    ids = { roleId: ((await created.json()) as { roleId: string }).roleId, staffId: staff.staffId!, email: staff.email };
     // Known to this gym, so the authorization view has someone to show.
     await svc.authed(owner, `/api/v1/staff/${ids.staffId}/roles/${ids.roleId}`, { method: 'PUT' });
   });

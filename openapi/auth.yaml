@@ -358,6 +358,55 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /api/v1/staff/{staffId}/access:
+    parameters:
+      - { $ref: '#/components/parameters/StaffId' }
+    post:
+      tags: [administration]
+      operationId: giveStaffAccess
+      security: [{ session: [staff_authorization.write] }]
+      description: >-
+        Gives an active employee a credential with no secret, if they had none, and emails an
+        activation link through the outbox; every earlier link of theirs stops working. Repeating it
+        sends a fresh link and never creates a second credential. The address and name are used for
+        this one email and not stored (012 Q1).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, displayName]
+              properties:
+                email: { type: string, minLength: 1, maxLength: 320 }
+                displayName: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        '202':
+          description: Activation email requested.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [access]
+                properties:
+                  access: { type: string, enum: [PENDING] }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: access-already-active - the employee already chose a password; they use recovery.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422':
+          description: email-not-staffs - People does not resolve the address, in this gym, to this employee.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+
   /api/v1/staff/{staffId}/roles/{roleId}:
     parameters:
       - { $ref: '#/components/parameters/StaffId' }
@@ -773,9 +822,13 @@ components:
 
     StaffAuthorization:
       type: object
-      required: [staffId, fromRoles, direct, effective]
+      required: [staffId, access, fromRoles, direct, effective]
       properties:
         staffId: { type: string, format: uuid }
+        access:
+          description: NONE no credential; PENDING no password chosen yet; ACTIVE password chosen (012).
+          type: string
+          enum: [NONE, PENDING, ACTIVE]
         fromRoles:
           type: array
           items:

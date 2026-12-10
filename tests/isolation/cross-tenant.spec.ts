@@ -187,6 +187,16 @@ const CASES: Record<string, (ctx: Ctx) => Promise<void>> = {
     expect(own.status).toBe(200);
   },
 
+  'post /api/v1/staff/{staffId}/access': async ({ svc, a, b }) => {
+    const emailOf = (staffId: string) => svc.stubs.persons.find((p) => p.staffId === staffId)!.email;
+    const give = (staffId: string) =>
+      svc
+        .authed(a.session.accessToken, `/api/v1/staff/${staffId}/access`, { method: 'POST', body: { email: emailOf(staffId), displayName: 'Ana' } })
+        .then((r) => r.status);
+    expect(await give(b.employeeId)).toBe(404); // B's employee, with B's own address
+    expect(await give(a.employeeId)).toBe(202);
+  },
+
   'put /api/v1/staff/{staffId}/roles/{roleId}': async ({ svc, a, b }) => {
     const put = (staffId: string, roleId: string) =>
       svc.authed(a.session.accessToken, `/api/v1/staff/${staffId}/roles/${roleId}`, { method: 'PUT' }).then((r) => r.status);
