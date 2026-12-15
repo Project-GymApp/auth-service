@@ -25,6 +25,7 @@ export const CONSUMED: readonly ConsumedQueue[] = [
     exchange: 'virtue.organization',
     routingKey: 'organization.tenant.suspended',
   },
+  { queue: 'auth.billing.enrollment-completed', exchange: 'virtue.billing', routingKey: 'billing.enrollment.completed' },
   {
     queue: 'auth.organization.tenant-reactivated',
     exchange: 'virtue.organization',

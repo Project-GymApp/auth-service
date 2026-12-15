@@ -407,6 +407,60 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
         '503': { $ref: '#/components/responses/DependencyUnavailable' }
 
+  /api/v1/clients/{clientId}/portal-access:
+    parameters:
+      - name: clientId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [administration]
+      operationId: getClientPortalAccess
+      security: [{ session: [clients.read] }]
+      description: Whether the client can use the portal (013). Never a capability or a link.
+      responses:
+        '200':
+          description: The access state.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [state, since, lastSignInAt]
+                properties:
+                  state: { type: string, enum: [NONE, PENDING, ACTIVE] }
+                  since: { type: string, format: date-time, nullable: true }
+                  lastSignInAt: { type: string, format: date-time, nullable: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [administration]
+      operationId: giveClientPortalAccess
+      security: [{ session: [client_access.write] }]
+      description: >-
+        Gives an active client with an address portal access, or sends the activation link again;
+        every earlier link stops working. A person who already has a password (they are staff) gains
+        the client profile and is told so, with no link (013 FR-006). Also done on enrollment, with no
+        actor (R-908).
+      responses:
+        '202':
+          description: Email requested.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: access-already-active - the client already chose a password; they use recovery.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422':
+          description: client-has-no-email - the client's record has no address to send the link to.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/v1/staff/{staffId}/roles/{roleId}:
     parameters:
       - { $ref: '#/components/parameters/StaffId' }

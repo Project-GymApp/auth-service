@@ -4,4 +4,6 @@ export type AuthEventType =
   | 'auth.session.revoked'
   | 'auth.credential.created'
   | 'auth.credential.destroyed'
-  | 'auth.secret.changed';
+  | 'auth.secret.changed'
+  | 'auth.clientAccess.given'
+  | 'auth.clientAccess.withdrawn';

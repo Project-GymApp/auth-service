@@ -6,7 +6,7 @@ import type { MessageType } from '../interfaces/message-type.interface';
 export class DeliveryOutbox {
   @PrimaryColumn('uuid') id!: string;
   @Column('uuid') tenantId!: string;
-  @Column('varchar', { length: 20 }) messageType!: MessageType;
+  @Column('varchar', { length: 30 }) messageType!: MessageType;
   @Column('bytea') ciphertext!: Buffer;
   @Column('bytea') iv!: Buffer;
   @Column('bytea') authTag!: Buffer;

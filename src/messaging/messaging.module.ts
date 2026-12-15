@@ -1,6 +1,10 @@
 import { Inject, Module, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AppConfig } from '../config/app-config';
+import { ClientAccessService } from '../client-access/client-access.service';
+import { OrganizationClient } from '../clients/organization.client';
+import { PeopleClient } from '../clients/people.client';
+import { ClientsModule } from '../clients/clients.module';
 import { CryptoModule } from '../crypto/crypto.module';
 import { DatabaseModule } from '../database/database.module';
 import { TenantTransaction } from '../database/tenant-transaction.service';
@@ -11,6 +15,7 @@ import { Broker } from './broker.service';
 import { DeliveryOutboxService } from './delivery-outbox.service';
 import { OutboxService } from './outbox.service';
 import { Relay } from './relay.service';
+import { enrollmentCompletedConsumer } from './consumers/enrollment-completed.consumer';
 import { staffDeactivatedConsumer } from './consumers/staff-deactivated.consumer';
 import { tenantReactivatedConsumer } from './consumers/tenant-reactivated.consumer';
 import { tenantSuspendedConsumer } from './consumers/tenant-suspended.consumer';
@@ -28,7 +33,7 @@ export const CONSUMERS = Symbol('CONSUMERS');
 type Config = ConfigService<AppConfig, true>;
 
 @Module({
-  imports: [CryptoModule, DatabaseModule, ObservabilityModule],
+  imports: [CryptoModule, DatabaseModule, ObservabilityModule, ClientsModule],
   providers: [
     { provide: Broker, useFactory: (c: Config) => new Broker(c.get('BROKER_URL', { infer: true })), inject: [ConfigService] },
     Relay,
@@ -41,12 +46,13 @@ type Config = ConfigService<AppConfig, true>;
     },
     {
       provide: CONSUMERS,
-      useFactory: (broker: Broker, db: TenantTransaction, outbox: OutboxService) => [
+      useFactory: (broker: Broker, db: TenantTransaction, outbox: OutboxService, deliveries: DeliveryOutboxService, people: PeopleClient, organization: OrganizationClient, c: Config) => [
         staffDeactivatedConsumer(broker, db, outbox),
         tenantSuspendedConsumer(broker, db, outbox),
         tenantReactivatedConsumer(broker, db),
+        enrollmentCompletedConsumer(broker, db, new ClientAccessService(db, people, organization, deliveries, outbox, c)),
       ],
-      inject: [Broker, TenantTransaction, OutboxService],
+      inject: [Broker, TenantTransaction, OutboxService, DeliveryOutboxService, PeopleClient, OrganizationClient, ConfigService],
     },
   ],
   exports: [Broker, Relay, DeliveryOutboxService, OutboxService],

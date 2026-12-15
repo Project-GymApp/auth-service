@@ -197,6 +197,19 @@ const CASES: Record<string, (ctx: Ctx) => Promise<void>> = {
     expect(await give(a.employeeId)).toBe(202);
   },
 
+  'get /api/v1/clients/{clientId}/portal-access': async ({ svc, a, b }) => {
+    const theirs = svc.stubs.addClient(b.tenant.tenantId).clientId!;
+    expect((await svc.authed(a.session.accessToken, `/api/v1/clients/${theirs}/portal-access`)).status).toBe(404);
+    const own = svc.stubs.addClient(a.tenant.tenantId).clientId!;
+    expect((await svc.authed(a.session.accessToken, `/api/v1/clients/${own}/portal-access`)).status).toBe(200);
+  },
+
+  'post /api/v1/clients/{clientId}/portal-access': async ({ svc, a, b }) => {
+    const give = (clientId: string) => svc.authed(a.session.accessToken, `/api/v1/clients/${clientId}/portal-access`, { method: 'POST' }).then((r) => r.status);
+    expect(await give(svc.stubs.addClient(b.tenant.tenantId).clientId!)).toBe(404);
+    expect(await give(svc.stubs.addClient(a.tenant.tenantId).clientId!)).toBe(202);
+  },
+
   'put /api/v1/staff/{staffId}/roles/{roleId}': async ({ svc, a, b }) => {
     const put = (staffId: string, roleId: string) =>
       svc.authed(a.session.accessToken, `/api/v1/staff/${staffId}/roles/${roleId}`, { method: 'PUT' }).then((r) => r.status);

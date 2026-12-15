@@ -19,7 +19,7 @@ export const GRANTS: readonly Grant[] = [
   { client: 'organization', audience: 'people', scopes: ['people:staff-active'] }, // owner and branch-manager assignment
   // Membership & Billing: the client at a sale and on a receipt, the gym on a receipt, sale terms and a branch's offer at a sale.
   { client: 'billing', audience: 'people', scopes: ['people:person-summary'] },
-  { client: 'billing', audience: 'organization', scopes: ['organization:tenant-identity'] },
+  { client: 'billing', audience: 'organization', scopes: ['organization:tenant-identity', 'organization:branches-list'] },
   { client: 'billing', audience: 'catalog', scopes: ['catalog:purchasable-terms', 'catalog:branch-plans'] },
   // Reporting: read-only, every source it composes from.
   { client: 'reporting', audience: 'people', scopes: ['people:person-summaries', 'people:clients-list'] },
