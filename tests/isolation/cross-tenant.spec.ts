@@ -23,6 +23,8 @@ type Party = Gym & {
   /** An ordinary role of this gym's, and an employee of this gym's with no grants yet. */
   roleId: string;
   employeeId: string;
+  /** A client of this gym's who has been given portal access (013). */
+  clientId: string;
 };
 
 interface Ctx {
@@ -56,7 +58,7 @@ const CASES: Record<string, (ctx: Ctx) => Promise<void>> = {
   'post /api/v1/auth/secret': async ({ svc, a, b }) => {
     const t = a.tenant.tenantId;
     const { capability } = await svc.w.db.run(t, async (em) => {
-      const rows: { id: string }[] = await em.query('SELECT id FROM credentials');
+      const rows: { id: string }[] = await em.query('SELECT id FROM credentials WHERE staff_id = $1', [a.owner.staffId]);
       return issueCapability(em, t, rows[0].id, 'RECOVERY', 30 * 60_000);
     });
     const body = (tenantSlug: string) => ({
@@ -210,6 +212,16 @@ const CASES: Record<string, (ctx: Ctx) => Promise<void>> = {
     expect(await give(svc.stubs.addClient(a.tenant.tenantId).clientId!)).toBe(202);
   },
 
+  'delete /api/v1/clients/{clientId}/portal-access': async ({ svc, a, b }) => {
+    const path = (clientId: string) => `/api/v1/clients/${clientId}/portal-access`;
+    // B's client with access: A's withdrawal answers the same 204 and reaches nothing in B (the snapshot).
+    expect((await svc.authed(a.session.accessToken, path(b.clientId), { method: 'DELETE' })).status).toBe(204);
+    const own = svc.stubs.addClient(a.tenant.tenantId).clientId!;
+    expect((await svc.authed(a.session.accessToken, path(own), { method: 'POST' })).status).toBe(202);
+    expect((await svc.authed(a.session.accessToken, path(own), { method: 'DELETE' })).status).toBe(204);
+    expect(((await (await svc.authed(a.session.accessToken, path(own))).json()) as { state: string }).state).toBe('NONE');
+  },
+
   'put /api/v1/staff/{staffId}/roles/{roleId}': async ({ svc, a, b }) => {
     const put = (staffId: string, roleId: string) =>
       svc.authed(a.session.accessToken, `/api/v1/staff/${staffId}/roles/${roleId}`, { method: 'PUT' }).then((r) => r.status);
@@ -265,7 +277,9 @@ describe('isolation: cross-tenant', () => {
     const employeeId = svc.stubs.addStaff(g.tenant.tenantId).staffId!;
     await svc.authed(session.accessToken, `/api/v1/staff/${employeeId}/roles/${roleId}`, { method: 'PUT' });
     await svc.authed(session.accessToken, `/api/v1/staff/${employeeId}/permissions/clients.read`, { method: 'PUT' });
-    return { ...g, session, roleId, employeeId };
+    const clientId = svc.stubs.addClient(g.tenant.tenantId).clientId!;
+    await svc.authed(session.accessToken, `/api/v1/clients/${clientId}/portal-access`, { method: 'POST' });
+    return { ...g, session, roleId, employeeId, clientId };
   }
 
   /** Every row of B's, in every tenant-scoped table and both outboxes. */

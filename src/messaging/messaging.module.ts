@@ -15,6 +15,7 @@ import { Broker } from './broker.service';
 import { DeliveryOutboxService } from './delivery-outbox.service';
 import { OutboxService } from './outbox.service';
 import { Relay } from './relay.service';
+import { clientDeactivatedConsumer } from './consumers/client-deactivated.consumer';
 import { enrollmentCompletedConsumer } from './consumers/enrollment-completed.consumer';
 import { staffDeactivatedConsumer } from './consumers/staff-deactivated.consumer';
 import { tenantReactivatedConsumer } from './consumers/tenant-reactivated.consumer';
@@ -46,12 +47,16 @@ type Config = ConfigService<AppConfig, true>;
     },
     {
       provide: CONSUMERS,
-      useFactory: (broker: Broker, db: TenantTransaction, outbox: OutboxService, deliveries: DeliveryOutboxService, people: PeopleClient, organization: OrganizationClient, c: Config) => [
-        staffDeactivatedConsumer(broker, db, outbox),
-        tenantSuspendedConsumer(broker, db, outbox),
-        tenantReactivatedConsumer(broker, db),
-        enrollmentCompletedConsumer(broker, db, new ClientAccessService(db, people, organization, deliveries, outbox, c)),
-      ],
+      useFactory: (broker: Broker, db: TenantTransaction, outbox: OutboxService, deliveries: DeliveryOutboxService, people: PeopleClient, organization: OrganizationClient, c: Config) => {
+        const access = new ClientAccessService(db, people, organization, deliveries, outbox, c);
+        return [
+          staffDeactivatedConsumer(broker, db, outbox),
+          tenantSuspendedConsumer(broker, db, outbox),
+          tenantReactivatedConsumer(broker, db),
+          enrollmentCompletedConsumer(broker, db, access),
+          clientDeactivatedConsumer(broker, db, access),
+        ];
+      },
       inject: [Broker, TenantTransaction, OutboxService, DeliveryOutboxService, PeopleClient, OrganizationClient, ConfigService],
     },
   ],

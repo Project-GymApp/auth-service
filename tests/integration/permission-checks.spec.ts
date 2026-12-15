@@ -45,6 +45,7 @@ const OPS: Op[] = [
   },
   { name: "read a client's portal access", code: 'clients.read', request: ({ clientId }) => ({ method: 'GET', path: `/api/v1/clients/${clientId}/portal-access` }) },
   { name: 'give a client portal access', code: 'client_access.write', request: ({ clientId }) => ({ method: 'POST', path: `/api/v1/clients/${clientId}/portal-access` }) },
+  { name: "withdraw a client's portal access", code: 'client_access.write', request: ({ clientId }) => ({ method: 'DELETE', path: `/api/v1/clients/${clientId}/portal-access` }) },
   {
     name: 'assign a role',
     code: 'staff_authorization.write',

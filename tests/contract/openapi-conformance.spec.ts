@@ -40,6 +40,7 @@ describe('contract: OpenAPI conformance', () => {
         'post /api/v1/staff/{staffId}/access',
         'get /api/v1/clients/{clientId}/portal-access',
         'post /api/v1/clients/{clientId}/portal-access',
+        'delete /api/v1/clients/{clientId}/portal-access',
         'put /api/v1/staff/{staffId}/roles/{roleId}',
         'delete /api/v1/staff/{staffId}/roles/{roleId}',
         'put /api/v1/staff/{staffId}/permissions/{code}',

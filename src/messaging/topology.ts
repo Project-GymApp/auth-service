@@ -20,6 +20,7 @@ export const DEAD_LETTER_EXCHANGE = 'auth.dlx';
 
 export const CONSUMED: readonly ConsumedQueue[] = [
   { queue: 'auth.people.staff-deactivated', exchange: 'virtue.people', routingKey: 'people.staff.deactivated' },
+  { queue: 'auth.people.client-deactivated', exchange: 'virtue.people', routingKey: 'people.client.deactivated' },
   {
     queue: 'auth.organization.tenant-suspended',
     exchange: 'virtue.organization',

@@ -11,6 +11,7 @@ import { TenantTransaction } from '../database/tenant-transaction.service';
 import { DeliveryOutboxService } from '../messaging/delivery-outbox.service';
 import { OutboxService } from '../messaging/outbox.service';
 import { issueCapability } from '../secrets/capabilities';
+import { revokeRefreshTokens } from '../sessions/sessions.service';
 import { Credential } from '../sign-in/entities/credential.entity';
 import type { AccessPlan } from './interfaces/access-plan.interface';
 import type { PortalAccess } from './interfaces/portal-access.interface';
@@ -118,6 +119,32 @@ export class ClientAccessService {
       capability,
       capabilityExpiresAt: expiresAt,
     });
+  }
+
+  /** Staff withdraw access (FR-003). Idempotent: no access, or another gym's client, is 204 and nothing. */
+  async withdrawByStaff(tenantId: string, clientId: string, actorStaffId: string): Promise<void> {
+    if (!isUUID(clientId, 'loose')) throw ApiError.notFound();
+    await this.db.run(tenantId, (em) => this.withdraw(em, tenantId, clientId.toLowerCase(), actorStaffId, 'ACCESS_WITHDRAWN'));
+  }
+
+  /**
+   * Ends a client's access (R-904): their client renewals revoked, then a
+   * client-only credential destroyed (its capabilities cascade) or, for a
+   * person who is staff too, only the client profile cleared. Notices only when
+   * something changed, so a redelivery writes no second audit record. Giving
+   * access again sends a new link and needs a new password (US5-3) - for a
+   * client-only person; staff keep the password they sign in with.
+   */
+  async withdraw(em: EntityManager, tenantId: string, clientId: string, actorStaffId: string | null, reason: 'ACCESS_WITHDRAWN' | 'CLIENT_DEACTIVATED'): Promise<void> {
+    await revokeRefreshTokens(em, { clientId }, reason);
+    const held = await em.findOneBy(Credential, { clientId });
+    if (!held) return;
+    if (held.staffId) {
+      await em.update(Credential, { id: held.id }, { clientId: null, clientAccessGivenAt: null, updatedAt: () => 'now()' });
+    } else {
+      await em.delete(Credential, { id: held.id });
+    }
+    await this.outbox.notice(em, { tenantId, eventType: 'auth.clientAccess.withdrawn', actorStaffId, payload: { clientId, reason } });
   }
 
   private given(em: EntityManager, tenantId: string, clientId: string, actorStaffId: string | null) {

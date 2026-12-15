@@ -461,6 +461,20 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      tags: [administration]
+      operationId: withdrawClientPortalAccess
+      security: [{ session: [client_access.write] }]
+      description: >-
+        Ends the client's portal access (013 FR-003): their client sessions stop renewing, and the
+        credential is destroyed, or only its client profile cleared for a person who is staff too.
+        Idempotent: a client with no access, or of another gym, is 204 and nothing. Also done when
+        People deactivates the client, with no actor (FR-004).
+      responses:
+        '204': { description: Access withdrawn, or there was none. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/v1/staff/{staffId}/roles/{roleId}:
     parameters:
       - { $ref: '#/components/parameters/StaffId' }

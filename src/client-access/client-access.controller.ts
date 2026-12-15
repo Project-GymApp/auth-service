@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, Param, Post, Req } from '@nestjs/common';
+import { Controller, Delete, Get, HttpCode, Param, Post, Req } from '@nestjs/common';
 import { RequiresPermission } from '../common/guards/permission.guard';
 import type { AuthenticatedRequest } from '../common/interfaces/authenticated-request.interface';
 import { ClientAccessService } from './client-access.service';
@@ -24,5 +24,12 @@ export class ClientAccessController {
   async give(@Req() req: AuthenticatedRequest, @Param('clientId') clientId: string): Promise<Record<string, never>> {
     await this.access.give(req.auth.tenantId, clientId, req.auth.staffId);
     return {};
+  }
+
+  @Delete(':clientId/portal-access')
+  @HttpCode(204)
+  @RequiresPermission('client_access.write')
+  withdraw(@Req() req: AuthenticatedRequest, @Param('clientId') clientId: string): Promise<void> {
+    return this.access.withdrawByStaff(req.auth.tenantId, clientId, req.auth.staffId);
   }
 }
