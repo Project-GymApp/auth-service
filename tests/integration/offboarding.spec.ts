@@ -104,6 +104,30 @@ describe('offboarding', () => {
     expect(destroyed).toEqual([expect.objectContaining({ actorType: 'SYSTEM', payload: { staffId: g.owner.staffId } })]);
   });
 
+  it('013: a person who is also a client keeps their credential as a client; only the staff side ends', async () => {
+    const g = await svc.activatedOwner();
+    const t = g.tenant.tenantId;
+    g.owner.clientId = randomUUID();
+    g.owner.clientStatus = 'ACTIVE';
+    await svc.owner.query('UPDATE credentials SET client_id = $1, client_access_given_at = now() WHERE staff_id = $2', [g.owner.clientId, g.owner.staffId]);
+    const staffSession = await svc.api('/api/v1/auth/sign-in', {
+      method: 'POST',
+      body: { tenantSlug: g.tenant.slug, email: g.owner.email, password: g.secret, profile: 'STAFF' },
+    });
+    const { refreshToken } = (await staffSession.json()) as { refreshToken: string };
+
+    deactivate(t, g.owner.staffId);
+    await waitFor(async () => (await count('credentials WHERE tenant_id = $1 AND staff_id IS NULL', t)) === 1, 10_000, 'staff profile cleared');
+    expect(await count('credentials WHERE tenant_id = $1 AND client_id = $2', t, g.owner.clientId)).toBe(1);
+    expect((await svc.refresh(refreshToken)).status).toBe(401);
+
+    g.owner.staffStatus = 'INACTIVE';
+    const asClient = await svc.signIn(g, g.secret);
+    expect(asClient.status).toBe(200);
+    const { accessToken } = (await asClient.json()) as { accessToken: string };
+    await expect(svc.w.tokens.verifyClient(accessToken)).resolves.toMatchObject({ clientId: g.owner.clientId });
+  });
+
   it('AS-5, SC-029: redelivery changes nothing and writes no second notice', async () => {
     const g = await svc.activatedOwner();
     await svc.session(g, g.secret);

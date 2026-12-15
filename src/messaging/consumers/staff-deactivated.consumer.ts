@@ -5,6 +5,7 @@ import type { Consumed } from '../interfaces/consumed.interface';
 import type { ConsumerOptions } from '../interfaces/consumer-options.interface';
 import type { OutboxService } from '../outbox.service';
 import { revokeRefreshTokens } from '../../sessions/sessions.service';
+import { IsNull, Not } from 'typeorm';
 import { Credential } from '../../sign-in/entities/credential.entity';
 import { StaffDeactivatedPayloadDto } from '../dto/staff-deactivated-payload.dto';
 import { parseAs } from '../../common/validation/parse-as';
@@ -15,6 +16,8 @@ import { Consumer } from './consumer';
  *
  * Revokes the employee's live refresh tokens and destroys their credential;
  * the database cascades the destruction to their secret-setting capabilities.
+ * A credential that also lets the person in as a client keeps doing so: only
+ * its staff profile is cleared (013).
  * Their current access token runs out within its stated lifetime.
  * Notices are written only when rows changed, so a redelivery produces no
  * second audit record. An employee who never held a credential is normal and
@@ -33,6 +36,7 @@ async function onStaffDeactivated(outbox: OutboxService, em: EntityManager, even
     });
   }
 
+  await em.update(Credential, { staffId, clientId: Not(IsNull()) }, { staffId: null, updatedAt: () => 'now()' });
   const { affected } = await em.delete(Credential, { staffId });
   if (affected) {
     await outbox.notice(em, {

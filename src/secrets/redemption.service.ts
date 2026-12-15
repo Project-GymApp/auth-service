@@ -13,7 +13,7 @@ import type { Capability } from '../common/sensitive/capability';
 import type { EmailAddress } from '../common/sensitive/email-address';
 import type { Secret } from '../common/sensitive/secret';
 import { CredentialsService } from '../sign-in/credentials.service';
-import { revokeRefreshTokens } from '../sessions/sessions.service';
+import { revokeAllOf } from '../sessions/sessions.service';
 import { Credential } from '../sign-in/entities/credential.entity';
 import { findLiveCapability, retireUsed } from './capabilities';
 
@@ -69,8 +69,9 @@ export class RedemptionService {
       const live = await this.db.run(t, (em) => findLiveCapability(em, req.capability));
       if (!live) throw invalidCapability();
 
+      // The credential is one person's; their address proves it is them, whichever profile they use.
       const person = await this.people.resolveLogin(t, req.email);
-      if (!person.found || person.userId !== live.userId || person.staffId !== live.staffId) throw invalidCapability();
+      if (!person.found || person.userId !== live.userId) throw invalidCapability();
 
       const gym = live.occasion === 'RECOVERY' ? await this.organization.identity(t) : null;
       if (live.occasion === 'RECOVERY' && !gym) throw new DependencyUnavailable('organization');
@@ -86,8 +87,8 @@ export class RedemptionService {
         // Destroyed between the two transactions: the staff member was deactivated.
         if (affected !== 1) throw invalidCapability();
 
-        const revoked = await revokeRefreshTokens(em, { staffId: live.staffId }, 'SECRET_SET');
-        if (revoked.some((r) => r.live)) {
+        const revoked = await revokeAllOf(em, live, 'SECRET_SET');
+        if (live.staffId && revoked.some((r) => r.live)) {
           await this.outbox.notice(em, {
             tenantId: t,
             eventType: 'auth.session.revoked',
@@ -96,12 +97,15 @@ export class RedemptionService {
           });
         }
 
-        await this.outbox.notice(em, {
-          tenantId: t,
-          eventType: 'auth.secret.changed',
-          actorStaffId: live.staffId,
-          payload: { staffId: live.staffId, occasion: live.occasion },
-        });
+        // Audit keeps the staff trail; a client's own password is theirs (013).
+        if (live.staffId) {
+          await this.outbox.notice(em, {
+            tenantId: t,
+            eventType: 'auth.secret.changed',
+            actorStaffId: live.staffId,
+            payload: { staffId: live.staffId, occasion: live.occasion },
+          });
+        }
 
         // Activation is the one exception: its own message already told them.
         if (live.occasion === 'RECOVERY') {

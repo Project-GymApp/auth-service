@@ -44,6 +44,8 @@ describe('contract: consumed calls', () => {
         userId: p.userId,
         staffId: p.staffId,
         staffStatus: 'ACTIVE',
+        clientId: null,
+        clientStatus: null,
       });
       expect(last()).toMatchObject({ method: 'POST', path: '/internal/v1/people/resolve-login' });
       expect(JSON.parse(last().body)).toEqual({ tenantId: t.tenantId, email: p.email });

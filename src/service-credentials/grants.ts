@@ -10,7 +10,7 @@ import type { Grant } from './interfaces/grant.interface';
  * widen it.
  */
 export const GRANTS: readonly Grant[] = [
-  { client: 'auth', audience: 'people', scopes: ['people:resolve-login', 'people:staff-active'] },
+  { client: 'auth', audience: 'people', scopes: ['people:resolve-login', 'people:staff-active', 'people:client-email-read'] },
   {
     client: 'auth',
     audience: 'organization',

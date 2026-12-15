@@ -43,6 +43,7 @@ export class ApiErrorFilter implements ExceptionFilter {
     let title: string;
     let detail: string | undefined;
     let fields: readonly string[] = [];
+    let extensions: Readonly<Record<string, unknown>> = {};
 
     if (exception instanceof DependencyUnavailable) {
       // A consumed contract failed and nothing proceeded. Paths that
@@ -50,7 +51,7 @@ export class ApiErrorFilter implements ExceptionFilter {
       exception = ApiError.dependencyUnavailable();
     }
     if (exception instanceof ApiError) {
-      ({ status, slug, title, detail, fields } = exception);
+      ({ status, slug, title, detail, fields, extensions } = exception);
     } else if (exception instanceof HttpException) {
       status = exception.getStatus();
       [slug, title] = GENERIC[status] ?? (status >= 500 ? ['internal', 'Internal error'] : ['bad-request', 'Malformed request']);
@@ -69,6 +70,7 @@ export class ApiErrorFilter implements ExceptionFilter {
       instance: req.path,
       correlationId: currentContext()?.traceId,
       errors: fields.map((field) => ({ field })),
+      ...extensions,
     });
   }
 }

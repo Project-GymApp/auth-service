@@ -22,11 +22,16 @@ export interface StubTenant {
 
 export interface StubPerson {
   tenantId: string;
+  /** Null: a client registered without an address (013). */
   email: string;
   userId: string;
   staffId: string | null;
   staffStatus: string | null;
   active: boolean;
+  /** 013: the client profile, if any. */
+  clientId: string | null;
+  clientStatus: string | null;
+  displayName: string;
 }
 
 export interface Recorded {
@@ -85,10 +90,27 @@ export class Stubs {
       staffId: randomUUID(),
       staffStatus: 'ACTIVE',
       active: true,
+      clientId: null,
+      clientStatus: null,
+      displayName: 'Ana Pérez',
       ...over,
     };
     this.persons.push(p);
     return p;
+  }
+
+  /** A client-only person (013). `email: ''` stands for a client registered without one. */
+  addClient(tenantId: string, over: Partial<StubPerson> = {}): StubPerson {
+    return this.addStaff(tenantId, {
+      email: `client-${randomUUID().slice(0, 8)}@example.test`,
+      staffId: null,
+      staffStatus: null,
+      active: false,
+      clientId: randomUUID(),
+      clientStatus: 'ACTIVE',
+      displayName: 'Laura Gómez',
+      ...over,
+    });
   }
 
   async stop(): Promise<void> {
@@ -154,8 +176,22 @@ export class Stubs {
     if (req.method === 'POST' && url === '/internal/v1/people/resolve-login') {
       // Always 200.
       const { tenantId, email } = JSON.parse(body || '{}') as { tenantId?: string; email?: string };
-      const p = this.persons.find((x) => x.tenantId === tenantId && x.email.toLowerCase() === email?.toLowerCase());
-      return [200, p ? { found: true, userId: p.userId, staffId: p.staffId, staffStatus: p.staffStatus } : { found: false }];
+      const p = this.persons.find((x) => x.tenantId === tenantId && x.email && x.email.toLowerCase() === email?.toLowerCase());
+      return [
+        200,
+        p
+          ? { found: true, userId: p.userId, staffId: p.staffId, staffStatus: p.staffStatus, clientId: p.clientId, clientStatus: p.clientStatus }
+          : { found: false },
+      ];
+    }
+    const clientEmail = /^\/internal\/v1\/clients\/([^/]+)\/email$/.exec(url);
+    if (req.method === 'GET' && clientEmail) {
+      const tenantId = req.headers['x-virtue-tenant-id'];
+      if (typeof tenantId !== 'string') return [400, { title: 'tenant header missing' }];
+      const p = this.persons.find((x) => x.tenantId === tenantId && x.clientId === clientEmail[1]);
+      return p
+        ? [200, { clientId: p.clientId, userId: p.userId, email: p.email || null, displayName: p.displayName, status: p.clientStatus }]
+        : [404, { title: 'not found' }];
     }
     const active = /^\/internal\/v1\/staff\/([^/]+)\/active$/.exec(url);
     if (req.method === 'GET' && active) {
@@ -195,7 +231,10 @@ function send(res: ServerResponse, status: number, payload: unknown): void {
 
 /** The scope each stubbed contract requires. */
 function scopeOf(service: 'people' | 'organization', url: string): string {
-  if (service === 'people') return url.endsWith('/resolve-login') ? 'people:resolve-login' : 'people:staff-active';
+  if (service === 'people') {
+    if (url.endsWith('/resolve-login')) return 'people:resolve-login';
+    return /\/clients\/[^/]+\/email$/.test(url) ? 'people:client-email-read' : 'people:staff-active';
+  }
   if (url.includes('/by-slug/')) return 'organization:tenant-by-slug';
   return url.endsWith('/identity') ? 'organization:tenant-identity' : 'organization:tenant-status';
 }

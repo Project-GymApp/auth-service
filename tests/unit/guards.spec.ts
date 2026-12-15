@@ -11,6 +11,8 @@ import { correlationMiddleware } from '../../src/observability/correlation';
 import { OperatorGuard } from '../../src/common/guards/operator.guard';
 import { PermissionGuard, RequiresPermission } from '../../src/common/guards/permission.guard';
 import { SessionGuard } from '../../src/common/guards/session.guard';
+import { ClientSessionGuard, RequiresClientSession } from '../../src/common/guards/client-session.guard';
+import { SignJWT } from 'jose';
 
 /**
  * The three guards through a real Nest pipeline. Every later endpoint relies on them.
@@ -24,6 +26,12 @@ class Probe {
   @Get('roles')
   @RequiresPermission('roles.read')
   roles(): { ok: true } {
+    return { ok: true };
+  }
+
+  @Get('me')
+  @RequiresClientSession()
+  me(): { ok: true } {
     return { ok: true };
   }
 
@@ -47,6 +55,7 @@ describe('guards', () => {
         { provide: SessionTokens, useValue: tokens },
         { provide: ConfigService, useValue: new ConfigService({ AUTH_OPERATOR_CREDENTIAL: CREDENTIAL }) },
         SessionGuard,
+        ClientSessionGuard,
         PermissionGuard,
         OperatorGuard,
       ],
@@ -81,6 +90,38 @@ describe('guards', () => {
     it('a valid session without the permission is 403; with it, through', async () => {
       expect((await get('/roles', { authorization: `Bearer ${await session(['roles.write'])}` })).status).toBe(403);
       expect((await get('/roles', { authorization: `Bearer ${await session(['roles.read'])}` })).status).toBe(200);
+    });
+  });
+
+  describe('client session (013 R-903)', () => {
+    const client = () => tokens.issue({ tenantId: randomUUID(), userId: randomUUID(), clientId: randomUUID() });
+
+    it('admits a client session on a client route, carrying no staff and no perms', async () => {
+      const token = await client();
+      const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()) as Record<string, unknown>;
+      expect(claims.client).toEqual(expect.any(String));
+      expect(claims).not.toHaveProperty('staff');
+      expect(claims).not.toHaveProperty('perms');
+      expect((await get('/me', { authorization: `Bearer ${token}` })).status).toBe(200);
+    });
+
+    it('refuses a client session on a staff route, and a staff session on a client route, as unauthenticated', async () => {
+      expect((await get('/roles', { authorization: `Bearer ${await client()}` })).status).toBe(401);
+      expect((await get('/me', { authorization: `Bearer ${await session(['roles.read'])}` })).status).toBe(401);
+    });
+
+    it('refuses a token naming both profiles on either route', async () => {
+      const { kid, privateKey } = keys.signer;
+      const both = await new SignJWT({ tenant: randomUUID(), staff: randomUUID(), client: randomUUID(), perms: ['roles.read'] })
+        .setProtectedHeader({ alg: 'RS256', kid, typ: 'JWT' })
+        .setIssuer('virtue-auth')
+        .setSubject(randomUUID())
+        .setIssuedAt()
+        .setExpirationTime('600s')
+        .setJti(randomUUID())
+        .sign(privateKey);
+      expect((await get('/me', { authorization: `Bearer ${both}` })).status).toBe(401);
+      expect((await get('/roles', { authorization: `Bearer ${both}` })).status).toBe(401);
     });
   });
 

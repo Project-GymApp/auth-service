@@ -23,6 +23,7 @@ export class SignInController {
         tenantSlug: body.tenantSlug,
         email: new EmailAddress(body.email),
         password: new Secret(body.password),
+        profile: body.profile,
       }),
     );
   }

@@ -13,20 +13,25 @@ import type { Secret } from '../common/sensitive/secret';
 import { SessionsService } from '../sessions/sessions.service';
 import type { TokenPair } from '../sessions/interfaces/token-pair.interface';
 import { Credential } from './entities/credential.entity';
+import type { Profile } from './interfaces/profile.interface';
 import { LockoutService } from './lockout.service';
 
 /**
  * Sign-in.
  *
  *   short code -> tenant, status, provisioning (Organization)
- *   email -> user, staff, staff status (People)
- *   own credential: set? locked?
+ *   email -> user, staff and client profiles and their status (People)
+ *   own credential: set? locked? which profiles does it serve?
  *   Argon2 verify - EXACTLY ONE per request, against the stored hash or the
  *     decoy, so no refusal is faster than a wrong password
  *   tenant ACTIVE and COMPLETE
  *   permissions, tokens; failure count reset, last_login_at set
  *
- * Every refusal - unknown gym, unknown person, no staff profile, inactive,
+ * A person who may sign in as both staff and client and names neither is told
+ * which they may choose - only once the password has verified, so the choice
+ * reveals nothing to a guesser (013 R-905). A session is always one profile.
+ *
+ * Every refusal - unknown gym, unknown person, no usable profile, inactive,
  * never set, locked, wrong secret, gym not usable, People or Organization
  * down - is the same 401 with the same body. Argon2 alone
  * (~20 ms) no longer hides the lookups and the failure count a wrong secret
@@ -40,6 +45,7 @@ interface SignInRequest {
   readonly tenantSlug: string;
   readonly email: EmailAddress;
   readonly password: Secret;
+  readonly profile?: Profile;
 }
 
 /**
@@ -52,11 +58,19 @@ export function invalidCredentials(): ApiError {
   return new ApiError(401, 'invalid-credentials', 'Invalid credentials');
 }
 
+function profileChoiceRequired(): ApiError {
+  return new ApiError(409, 'profile-choice-required', 'Choose a profile', 'Repeat the request naming one of the profiles.', [], {
+    profiles: ['STAFF', 'CLIENT'],
+  });
+}
+
 interface Target {
   tenantId: string;
   usable: boolean;
   userId: string;
-  staffId: string;
+  /** Set only for a profile this credential serves and People reports active. */
+  staffId: string | null;
+  clientId: string | null;
   credentialId: string;
   hash: string | null;
   locked: boolean;
@@ -102,9 +116,19 @@ export class SignInService {
     if (!target.usable) return this.refuse(started, tenantId, 'gym_not_usable');
 
     const t = target;
+    const { staffId, clientId } = t;
+    if (req.profile === 'STAFF' && !staffId) return this.refuse(started, tenantId, 'profile_unusable');
+    if (req.profile === 'CLIENT' && !clientId) return this.refuse(started, tenantId, 'profile_unusable');
+    if (!req.profile && staffId && clientId) {
+      this.metrics.outcome(t.tenantId, 'sign_in', 'profile_choice');
+      throw profileChoiceRequired();
+    }
+    const asClient = req.profile === 'CLIENT' || (!req.profile && !staffId);
     const pair = await this.db.run(t.tenantId, async (em) => {
       await this.lockout.recordSuccess(em, t.credentialId);
-      return this.sessions.issue(em, { tenantId: t.tenantId, userId: t.userId, staffId: t.staffId });
+      return asClient
+        ? this.sessions.issue(em, { tenantId: t.tenantId, userId: t.userId, clientId: clientId! })
+        : this.sessions.issue(em, { tenantId: t.tenantId, userId: t.userId, staffId: staffId! });
     });
     this.metrics.outcome(t.tenantId, 'sign_in', 'success');
     this.log.info('sign-in', { outcome: 'success' });
@@ -119,20 +143,24 @@ export class SignInService {
 
     const person = await this.people.resolveLogin(tenant.tenantId, req.email);
     if (!person.found) return [undefined, tenant.tenantId, 'unknown_person'];
-    if (!person.staffId) return [undefined, tenant.tenantId, 'no_staff_profile'];
-    if (person.staffStatus !== 'ACTIVE') return [undefined, tenant.tenantId, 'staff_inactive'];
-    const staffId = person.staffId;
+    if (!person.staffId && !person.clientId) return [undefined, tenant.tenantId, 'no_profile'];
 
     const credential = await this.db.run(tenant.tenantId, async (em) => {
-      return em.findOne(Credential, { where: { userId: person.userId, staffId } });
+      return em.findOne(Credential, { where: { userId: person.userId } });
     });
     if (!credential) return [undefined, tenant.tenantId, 'no_credential'];
+
+    // A profile counts only if this credential serves it and it is active.
+    const staffId = person.staffId && person.staffStatus === 'ACTIVE' && credential.staffId === person.staffId ? person.staffId : null;
+    const clientId = person.clientId && person.clientStatus === 'ACTIVE' && credential.clientId === person.clientId ? person.clientId : null;
+    if (!staffId && !clientId) return [undefined, tenant.tenantId, 'no_usable_profile'];
 
     const target: Target = {
       tenantId: tenant.tenantId,
       usable: tenant.usable,
       userId: person.userId,
       staffId,
+      clientId,
       credentialId: credential.id,
       hash: credential.passwordHash,
       locked: this.lockout.isLocked(credential.lockedUntil),

@@ -53,6 +53,10 @@ export class AccessService {
     await this.db.run(tenantId, async (em) => {
       const credential = await this.credentials.ensureCredential(em, staff);
       const held = await em.findOneByOrFail(Credential, { id: credential.id });
+      // A client given a staff profile signs in with the password they have
+      // and chooses the profile (013 FR-006). ponytail: no message tells them;
+      // add a STAFF_PROFILE_ADDED type if gyms ask.
+      if (held.passwordHash !== null && credential.linked) return;
       if (held.passwordHash !== null) {
         throw new ApiError(409, 'access-already-active', 'The employee already chose a password', 'They use recovery.');
       }

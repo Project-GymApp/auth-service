@@ -13,3 +13,4 @@ export class SessionClaimsDto {
   @IsInt() exp!: number;
   @IsString() @IsNotEmpty() jti!: string;
 }
+

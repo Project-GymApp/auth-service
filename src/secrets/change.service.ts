@@ -10,7 +10,7 @@ import { ApiError } from '../common/errors/api-error';
 import type { Session } from '../common/interfaces/session.interface';
 import type { EmailAddress } from '../common/sensitive/email-address';
 import type { Secret } from '../common/sensitive/secret';
-import { revokeRefreshTokens, SessionsService } from '../sessions/sessions.service';
+import { revokeAllOf, SessionsService } from '../sessions/sessions.service';
 import { Credential } from '../sign-in/entities/credential.entity';
 import type { TokenPair } from '../sessions/interfaces/token-pair.interface';
 import { CredentialsService } from '../sign-in/credentials.service';
@@ -81,7 +81,7 @@ export class ChangeService {
     return this.db.run(t, async (em) => {
       // A secret set ends the run of failures and any lock with it.
       await em.update(Credential, { id: credential.id }, { passwordHash: hash, passwordChangedAt: () => 'now()', failedAttempts: 0, lockedUntil: null, updatedAt: () => 'now()' });
-      const revoked = await revokeRefreshTokens(em, { staffId: session.staffId }, 'SECRET_SET');
+      const revoked = await revokeAllOf(em, credential, 'SECRET_SET');
       if (revoked.some((r) => r.live)) {
         await this.outbox.notice(em, {
           tenantId: t,

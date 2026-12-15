@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { SignJWT, jwtVerify, type JWTHeaderParameters } from 'jose';
 import { parseAs } from '../common/validation/parse-as';
+import { ClientSessionClaimsDto } from './dto/client-session-claims.dto';
 import { SessionClaimsDto } from './dto/session-claims.dto';
 import type { SessionClaims } from './interfaces/session-claims.interface';
-import type { VerifiedSession } from './interfaces/verified-session.interface';
+import type { VerifiedClientSession, VerifiedSession } from './interfaces/verified-session.interface';
 import type { SigningKeys } from './signing-keys.service';
 
 /**
@@ -22,9 +23,14 @@ export class SessionTokens {
     private readonly ttlSeconds: number,
   ) {}
 
+  /** A staff session carries `staff` and `perms`; a client session carries `client` and nothing else (013). */
   async issue(claims: SessionClaims): Promise<string> {
     const { kid, privateKey } = this.keys.signer;
-    return new SignJWT({ tenant: claims.tenantId, staff: claims.staffId, perms: [...claims.perms] })
+    const body =
+      'clientId' in claims
+        ? { tenant: claims.tenantId, client: claims.clientId }
+        : { tenant: claims.tenantId, staff: claims.staffId, perms: [...claims.perms] };
+    return new SignJWT(body)
       .setProtectedHeader({ alg: ALG, kid, typ: 'JWT' })
       .setIssuer(ISSUER)
       .setSubject(claims.userId)
@@ -34,8 +40,23 @@ export class SessionTokens {
       .sign(privateKey);
   }
 
-  /** Throws on anything but a valid, unexpired RS256 token from this issuer with exactly-shaped claims. */
+  /** Throws on anything but a valid, unexpired RS256 staff session from this issuer with exactly-shaped claims. */
   async verify(token: string): Promise<VerifiedSession> {
+    const payload = await this.verified(token);
+    if (payload.client !== undefined) throw new Error('not a staff session');
+    const c = parseAs(SessionClaimsDto, payload);
+    return { tenantId: c.tenant, userId: c.sub, staffId: c.staff, perms: c.perms, jti: c.jti, exp: c.exp };
+  }
+
+  /** A client session (013): `client`, and neither `staff` nor `perms` - a token naming both profiles is refused. */
+  async verifyClient(token: string): Promise<VerifiedClientSession> {
+    const payload = await this.verified(token);
+    if (payload.staff !== undefined || payload.perms !== undefined) throw new Error('not a client session');
+    const c = parseAs(ClientSessionClaimsDto, payload);
+    return { tenantId: c.tenant, userId: c.sub, clientId: c.client, jti: c.jti, exp: c.exp };
+  }
+
+  private async verified(token: string): Promise<Record<string, unknown>> {
     const { payload } = await jwtVerify(
       token,
       (header: JWTHeaderParameters) => {
@@ -48,7 +69,6 @@ export class SessionTokens {
     // A service token is never a session. It lacks `tenant` anyway;
     // refusing on token_use too means that does not rest on an accident.
     if (payload.token_use !== undefined) throw new Error('not a session');
-    const c = parseAs(SessionClaimsDto, payload);
-    return { tenantId: c.tenant, userId: c.sub, staffId: c.staff, perms: c.perms, jti: c.jti, exp: c.exp };
+    return payload as Record<string, unknown>;
   }
 }

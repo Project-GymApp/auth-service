@@ -53,6 +53,7 @@ export class AppConfig {
   @PositiveInt() RECOVERY_TTL_MINUTES = 30;
   @PositiveInt() RECOVERY_PER_CREDENTIAL_PER_HOUR = 3;
   @PositiveInt() RECOVERY_PER_ORIGIN_PER_HOUR = 20;
+  @PositiveInt() EMAIL_CHANGE_TTL_HOURS = 24;
 
   // --- Accepted secret
   @PositiveInt() SECRET_MIN_LENGTH = 12;
@@ -61,6 +62,8 @@ export class AppConfig {
   // --- Session lifetimes, fixed platform-wide
   @PositiveInt() ACCESS_TOKEN_TTL_SECONDS = 600;
   @PositiveInt() REFRESH_TOKEN_TTL_HOURS = 12;
+  // A client's renewal window slides: each renewal starts a fresh one (013 R-906).
+  @PositiveInt() CLIENT_REFRESH_TOKEN_TTL_DAYS = 30;
 
   // --- Delivery requests
   @PositiveInt() DELIVERY_CEILING_HOURS = 24;

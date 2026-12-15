@@ -179,7 +179,7 @@ describe('contract: service tokens (001 C21)', () => {
         expect(decodeJwt(token)).toMatchObject({ sub: 'auth', aud: service, token_use: 'service' });
       }
       expect(decodeJwt(/^Bearer (.+)$/.exec(String(calls.find((c) => c.service === 'people')!.headers.authorization))![1]).scope).toBe(
-        'people:resolve-login people:staff-active',
+        'people:resolve-login people:staff-active people:client-email-read',
       );
     });
 

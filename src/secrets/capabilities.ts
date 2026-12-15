@@ -23,7 +23,8 @@ interface LiveCapability {
   readonly credentialId: string;
   readonly occasion: Occasion;
   readonly userId: string;
-  readonly staffId: string;
+  readonly staffId: string | null;
+  readonly clientId: string | null;
 }
 
 export async function issueCapability(
@@ -55,6 +56,7 @@ export async function findLiveCapability(em: EntityManager, capability: Capabili
     .addSelect('c.occasion', 'occasion')
     .addSelect('cr.userId', 'userId')
     .addSelect('cr.staffId', 'staffId')
+    .addSelect('cr.clientId', 'clientId')
     .where('c.tokenHash = :hash AND c.retiredAt IS NULL AND c.expiresAt > now()', { hash: sha256(capability) })
     .getRawOne<LiveCapability>();
   return live ?? null;
