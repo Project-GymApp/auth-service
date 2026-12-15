@@ -5,8 +5,8 @@ import { servedRoutes } from '../support/routes';
 
 /**
  * 013 R-902: a client session is refused with 401 - as if unauthenticated -
- * on every route that takes a staff session, the permission catalogue and
- * password change included. Checked against the served routes, so a staff
+ * on every route that takes a staff session, the permission catalogue
+ * included. Password change takes either session (US4). Checked against the served routes, so a staff
  * route added later is covered without editing this file.
  */
 describe('contract: client sessions stop at the staff boundary (013 R-902)', () => {
@@ -37,7 +37,7 @@ describe('contract: client sessions stop at the staff boundary (013 R-902)', () 
 
     const { API_CONTROLLERS } = await import('../../src/app');
     const staffRoutes = servedRoutes(API_CONTROLLERS).filter(
-      (r) => (r.includes('/api/v1/') && !r.includes('/api/v1/auth/')) || r === 'post /api/v1/auth/secret/change',
+      (r) => r.includes('/api/v1/') && !r.includes('/api/v1/auth/'),
     );
     expect(staffRoutes.length).toBeGreaterThan(10);
     for (const route of staffRoutes) {

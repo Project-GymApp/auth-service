@@ -67,7 +67,10 @@ describe('architecture: nobody sets another person\'s secret', () => {
   it('each writer picks the credential from the capability or the session - never from the request', () => {
     const read = (f: string) => readFileSync(join(SRC, f), 'utf8');
     expect(read('secrets/redemption.service.ts')).toMatch(/em\.update\(\s*Credential,\s*\{ id: live\.credentialId \},\s*\{\s*passwordHash: hash/);
-    expect(read('secrets/change.service.ts')).toMatch(/where: \{ staffId: session\.staffId, userId: session\.userId \}/);
+    // The session's own profile - staff or, since 013, client - and nothing from the request.
+    expect(read('secrets/change.service.ts')).toMatch(/const staffId = 'staffId' in session \? session\.staffId : null;/);
+    expect(read('secrets/change.service.ts')).toMatch(/const profile = staffId \? \{ staffId \} : \{ clientId: \(session as \{ clientId: string \}\)\.clientId \};/);
+    expect(read('secrets/change.service.ts')).toMatch(/where: \{ \.\.\.profile, userId: session\.userId \}/);
     expect(read('secrets/change.service.ts')).toMatch(/em\.update\(\s*Credential,\s*\{ id: credential\.id \},\s*\{\s*passwordHash: hash/);
   });
 });

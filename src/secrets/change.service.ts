@@ -7,7 +7,7 @@ import { DeliveryOutboxService } from '../messaging/delivery-outbox.service';
 import { OutboxService } from '../messaging/outbox.service';
 import { PasswordService } from '../crypto/password.service';
 import { ApiError } from '../common/errors/api-error';
-import type { Session } from '../common/interfaces/session.interface';
+import type { SessionSubject } from '../sessions/interfaces/session-subject.interface';
 import type { EmailAddress } from '../common/sensitive/email-address';
 import type { Secret } from '../common/sensitive/secret';
 import { revokeAllOf, SessionsService } from '../sessions/sessions.service';
@@ -55,12 +55,14 @@ export class ChangeService {
     private readonly outbox: OutboxService,
   ) {}
 
-  async change(session: Session, req: ChangeRequest): Promise<TokenPair> {
+  async change(session: SessionSubject, req: ChangeRequest): Promise<TokenPair> {
     this.credentials.checkSecretBounds(req.newSecret, 'newSecret');
     const t = session.tenantId;
+    const staffId = 'staffId' in session ? session.staffId : null;
+    const profile = staffId ? { staffId } : { clientId: (session as { clientId: string }).clientId };
 
     const credential = await this.db.run(t, async (em) => {
-      return em.findOne(Credential, { where: { staffId: session.staffId, userId: session.userId } });
+      return em.findOne(Credential, { where: { ...profile, userId: session.userId } });
     });
     const verifiable = credential?.passwordHash && !this.lockout.isLocked(credential.lockedUntil) ? credential.passwordHash : null;
     if (!credential || !verifiable) {
@@ -73,7 +75,8 @@ export class ChangeService {
     }
 
     const person = await this.people.resolveLogin(t, req.email);
-    if (!person.found || person.userId !== session.userId || person.staffId !== session.staffId) throw cannotChange();
+    const sameProfile = staffId ? person.found && person.staffId === staffId : person.found && person.clientId === profile.clientId;
+    if (!person.found || person.userId !== session.userId || !sameProfile) throw cannotChange();
     const gym = await this.organization.identity(t);
     if (!gym) throw new DependencyUnavailable('organization');
 
@@ -82,20 +85,23 @@ export class ChangeService {
       // A secret set ends the run of failures and any lock with it.
       await em.update(Credential, { id: credential.id }, { passwordHash: hash, passwordChangedAt: () => 'now()', failedAttempts: 0, lockedUntil: null, updatedAt: () => 'now()' });
       const revoked = await revokeAllOf(em, credential, 'SECRET_SET');
-      if (revoked.some((r) => r.live)) {
+      // Audit keeps the staff trail; a client's own password is theirs (013).
+      if (staffId && revoked.some((r) => r.live)) {
         await this.outbox.notice(em, {
           tenantId: t,
           eventType: 'auth.session.revoked',
-          actorStaffId: session.staffId,
-          payload: { staffId: session.staffId, reason: 'SECRET_SET' },
+          actorStaffId: staffId,
+          payload: { staffId, reason: 'SECRET_SET' },
         });
       }
-      await this.outbox.notice(em, {
-        tenantId: t,
-        eventType: 'auth.secret.changed',
-        actorStaffId: session.staffId,
-        payload: { staffId: session.staffId, occasion: 'CHANGE' },
-      });
+      if (staffId) {
+        await this.outbox.notice(em, {
+          tenantId: t,
+          eventType: 'auth.secret.changed',
+          actorStaffId: staffId,
+          payload: { staffId, occasion: 'CHANGE' },
+        });
+      }
       await this.deliveries.write(em, {
         tenantId: t,
         type: 'PASSWORD_CHANGED',
@@ -103,7 +109,7 @@ export class ChangeService {
         variables: { gymName: gym.name, changedAt: new Date().toISOString() },
       });
       // The caller stays signed in here; every other session stops renewing.
-      return this.sessions.issue(em, { tenantId: t, userId: session.userId, staffId: session.staffId });
+      return this.sessions.issue(em, session);
     });
   }
 }

@@ -100,7 +100,7 @@ describe('secrets: refusal logging', () => {
       // [expected outcome, email, slug]
       ['issued', g.owner.email, g.tenant.slug],
       ['unknown_person', 'stranger-somebody@example.test', g.tenant.slug],
-      ['no_staff_profile', client.email, g.tenant.slug],
+      ['no_active_profile', client.email, g.tenant.slug],
       ['unknown_gym', g.owner.email, 'no-such-gym-at-all'],
     ];
     const h = new SecretsHarness();
