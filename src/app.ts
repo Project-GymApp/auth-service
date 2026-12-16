@@ -21,6 +21,7 @@ import { SharedModule } from './shared.module';
 import { SignInModule } from './sign-in/sign-in.module';
 import { StaffModule } from './staff/staff.module';
 import { ClientAccessModule } from './client-access/client-access.module';
+import { MeModule } from './me/me.module';
 import type { Listeners } from './common/interfaces/listeners.interface';
 
 /**
@@ -34,7 +35,7 @@ import type { Listeners } from './common/interfaces/listeners.interface';
  * The operator module is imported by the operator listener ONLY, so no route
  * on the published port can reach it, whatever a proxy is told.
  */
-export const API_MODULES: Type[] = [SignInModule, SessionsModule, RecoveryModule, SecretsModule, PermissionsModule, RolesModule, StaffModule, ClientAccessModule, JwksModule, ServiceCredentialsModule, OwnerAccessModule];
+export const API_MODULES: Type[] = [SignInModule, SessionsModule, RecoveryModule, SecretsModule, PermissionsModule, RolesModule, StaffModule, ClientAccessModule, MeModule, JwksModule, ServiceCredentialsModule, OwnerAccessModule];
 export const OPERATOR_MODULES: Type[] = [OperatorModule];
 export const MANAGEMENT_MODULES: Type[] = [HealthModule];
 

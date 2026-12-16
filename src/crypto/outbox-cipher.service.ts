@@ -25,6 +25,16 @@ export class OutboxCipher {
     return { ciphertext, iv, authTag: cipher.getAuthTag() };
   }
 
+  /** One column's worth (013 `pending_email`): IV, tag and ciphertext together. */
+  sealToBytes(plaintext: string, rowId: string): Buffer {
+    const { iv, authTag, ciphertext } = this.seal(plaintext, rowId);
+    return Buffer.concat([iv, authTag, ciphertext]);
+  }
+
+  openBytes(packed: Buffer, rowId: string): string {
+    return this.open({ iv: packed.subarray(0, 12), authTag: packed.subarray(12, 28), ciphertext: packed.subarray(28) }, rowId);
+  }
+
   /** Throws on any tampering - a wrong key, IV, tag, row id or ciphertext. */
   open(sealed: Sealed, rowId: string): string {
     const decipher = createDecipheriv('aes-256-gcm', this.key, sealed.iv);

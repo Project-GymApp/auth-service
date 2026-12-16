@@ -163,6 +163,64 @@ paths:
         '422': { $ref: '#/components/responses/SecretOutOfBounds' }
         '503': { $ref: '#/components/responses/DependencyUnavailable' }
 
+  /api/v1/me/email-change:
+    post:
+      tags: [sign-in]
+      operationId: requestEmailChange
+      security: [{ clientSession: [] }]
+      description: >-
+        The client asks to change their own email (013 FR-026). A link goes to the new address and a
+        notice without link to the old one. Always 202, whatever the address (FR-027): a taken one is
+        refused only when the link is followed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [newEmail]
+              additionalProperties: false
+              properties:
+                newEmail: { type: string, format: email, maxLength: 320 }
+      responses:
+        '202':
+          description: Asked. Nothing changes until the link is followed.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+
+  /api/v1/auth/email-change/confirm:
+    post:
+      tags: [sign-in]
+      operationId: confirmEmailChange
+      security: []
+      description: >-
+        Following the link sent to the new address (013 R-911). The address becomes the client's
+        sign-in identifier and every session of the person ends.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tenantSlug, capability]
+              additionalProperties: false
+              properties:
+                tenantSlug: { type: string, minLength: 1, maxLength: 100 }
+                capability: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        '204': { description: The address changed. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '410':
+          description: link-not-usable - used, expired, superseded, or the address is taken. One answer for all.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+
   /api/v1/permissions:
     get:
       tags: [administration]
@@ -731,6 +789,11 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: RS256 service token (C21), audience auth, scope named by the operation.
+    clientSession:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: A client session (013) - claims tenant and client, no staff, no perms. Refused on every staff route.
     operator:
       type: apiKey
       in: header

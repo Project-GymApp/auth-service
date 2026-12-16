@@ -12,8 +12,8 @@ import type { StaffActive } from './interfaces/staff-active.interface';
  * People: resolve-login and staff-active.
  *
  * Resolve-login names its tenant in the body - Auth has no session when it
- * asks. Staff-active names it in X-Virtue-Tenant-Id. The address is revealed
- * into exactly one place, the resolve-login body, and nowhere else. No secret travels either way.
+ * asks. The others name it in X-Virtue-Tenant-Id. An address is revealed only
+ * into a request body (resolve-login, C36) and nowhere else. No secret travels either way.
  *
  * Every response is validated: an answer of the wrong shape is treated as no
  * answer, never as a guess.
@@ -48,6 +48,20 @@ export class PeopleClient {
     const p = this.http.readOk(res, ClientEmailDto);
     if (p.clientId !== clientId) throw new DependencyUnavailable('people');
     return { found: true, userId: p.userId, email: p.email, displayName: p.displayName, status: p.status };
+  }
+
+  /**
+   * C36 (013): the address the client confirmed becomes theirs. False when
+   * another person in the gym holds it (409) or the client is gone (404).
+   */
+  async setClientEmail(tenantId: string, clientId: string, email: EmailAddress): Promise<boolean> {
+    const res = await this.http.request('PUT', `/internal/v1/clients/${encodeURIComponent(clientId)}/email`, {
+      headers: { 'X-Virtue-Tenant-Id': tenantId },
+      body: JSON.stringify({ email: email.reveal() }),
+    });
+    if (res.status === 204) return true;
+    if (res.status === 409 || res.status === 404) return false;
+    throw new DependencyUnavailable('people');
   }
 
   /** Staff-active. 404 means not found or not in this tenant - one answer for both. */

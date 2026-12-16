@@ -37,7 +37,7 @@ describe('contract: client sessions stop at the staff boundary (013 R-902)', () 
 
     const { API_CONTROLLERS } = await import('../../src/app');
     const staffRoutes = servedRoutes(API_CONTROLLERS).filter(
-      (r) => r.includes('/api/v1/') && !r.includes('/api/v1/auth/'),
+      (r) => r.includes('/api/v1/') && !r.includes('/api/v1/auth/') && !r.includes('/api/v1/me/'),
     );
     expect(staffRoutes.length).toBeGreaterThan(10);
     for (const route of staffRoutes) {

@@ -1,4 +1,5 @@
 import { API_CONTROLLERS, OPERATOR_CONTROLLERS } from '../../src/app';
+import { Secret } from '../../src/common/sensitive/secret';
 import { issueCapability } from '../../src/secrets/capabilities';
 import { TENANT_SCOPED } from '../support/db';
 import { documented, servedRoutes } from '../support/routes';
@@ -34,7 +35,37 @@ interface Ctx {
 }
 
 /** Each case: the attempt against B, which must not succeed, then the control for A, which must. */
+/** A client of A's with a password, signed in, who asks to move to B's client's address (013 US7). */
+async function emailChangeOfA({ svc, a, b }: Ctx): Promise<string> {
+  const person = svc.stubs.addClient(a.tenant.tenantId);
+  const secret = 'client of A changing email';
+  await svc.owner.query(
+    'INSERT INTO credentials (tenant_id, user_id, client_id, client_access_given_at, password_hash) VALUES ($1, $2, $3, now(), $4)',
+    [a.tenant.tenantId, person.userId, person.clientId, await svc.w.password.hash(new Secret(secret))],
+  );
+  const { accessToken } = await svc.session({ tenant: a.tenant, owner: person } as Gym, secret);
+  const theirs = (await (await svc.authed(b.session.accessToken, `/api/v1/clients/${b.clientId}/portal-access`)).json()) as { state: string };
+  expect(theirs.state).toBe('PENDING');
+  const asked = await svc.authed(accessToken, '/api/v1/me/email-change', { method: 'POST', body: { newEmail: `moved-${person.clientId}@example.test` } });
+  expect(asked.status).toBe(202);
+  const link = (await svc.pendingDeliveries(a.tenant.tenantId)).filter((d) => d.type === 'EMAIL_CHANGE_CONFIRMATION').pop();
+  return link!.capability!;
+}
+
 const CASES: Record<string, (ctx: Ctx) => Promise<void>> = {
+  // The client comes from the session alone: A's client asking touches nothing of B's (the snapshot).
+  'post /api/v1/me/email-change': async (ctx) => {
+    await emailChangeOfA(ctx);
+  },
+
+  'post /api/v1/auth/email-change/confirm': async (ctx) => {
+    const capability = await emailChangeOfA(ctx);
+    const confirm = (tenantSlug: string) => ctx.svc.api('/api/v1/auth/email-change/confirm', { method: 'POST', body: { tenantSlug, capability } });
+    // A's link under B's short code: the one neutral answer, and nothing in B.
+    expect((await confirm(ctx.b.tenant.slug)).status).toBe(410);
+    expect((await confirm(ctx.a.tenant.slug)).status).toBe(204);
+  },
+
   'post /api/v1/auth/sign-in': async ({ svc, a, b }) => {
     // A's own email and secret, under B's short code.
     expect((await svc.signIn(a, a.secret, a.owner.email, b.tenant.slug)).status).toBe(401);

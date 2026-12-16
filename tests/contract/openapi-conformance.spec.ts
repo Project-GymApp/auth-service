@@ -28,6 +28,8 @@ describe('contract: OpenAPI conformance', () => {
         'post /api/v1/auth/recovery',
         'post /api/v1/auth/secret',
         'post /api/v1/auth/secret/change',
+        'post /api/v1/me/email-change',
+        'post /api/v1/auth/email-change/confirm',
         'get /api/v1/permissions',
         'get /api/v1/roles',
         'post /api/v1/roles',

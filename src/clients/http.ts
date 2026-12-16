@@ -30,7 +30,7 @@ export class HttpClient {
   ) {}
 
   async request(
-    method: 'GET' | 'POST',
+    method: 'GET' | 'POST' | 'PUT',
     path: string,
     opts: { headers?: Record<string, string>; body?: string } = {},
   ): Promise<HttpResponse> {

@@ -67,7 +67,8 @@ export class RedemptionService {
       const t = tenantId;
 
       const live = await this.db.run(t, (em) => findLiveCapability(em, req.capability));
-      if (!live) throw invalidCapability();
+      // An email-change link confirms an address; it never sets a password.
+      if (!live || live.occasion === 'EMAIL_CHANGE') throw invalidCapability();
 
       // The credential is one person's; their address proves it is them, whichever profile they use.
       const person = await this.people.resolveLogin(t, req.email);

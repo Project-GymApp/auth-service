@@ -168,7 +168,7 @@ export class Stubs {
     }
     if (claims.token_use !== 'service') return 401;
     const scopes = String(claims.scope ?? '').split(' ');
-    return scopes.includes(scopeOf(service, req.url ?? '')) ? undefined : 403;
+    return scopes.includes(scopeOf(service, req.url ?? '', req.method)) ? undefined : 403;
   }
 
   private people(req: IncomingMessage, body: string): [number, unknown] {
@@ -192,6 +192,19 @@ export class Stubs {
       return p
         ? [200, { clientId: p.clientId, userId: p.userId, email: p.email || null, displayName: p.displayName, status: p.clientStatus }]
         : [404, { title: 'not found' }];
+    }
+    if (req.method === 'PUT' && clientEmail) {
+      // C36: another person in the gym holding the address is 409.
+      const tenantId = req.headers['x-virtue-tenant-id'];
+      if (typeof tenantId !== 'string') return [400, { title: 'tenant header missing' }];
+      const { email } = JSON.parse(body || '{}') as { email?: string };
+      const p = this.persons.find((x) => x.tenantId === tenantId && x.clientId === clientEmail[1]);
+      if (!p || !email) return [404, { title: 'not found' }];
+      if (this.persons.some((x) => x !== p && x.tenantId === tenantId && x.email?.toLowerCase() === email.toLowerCase())) {
+        return [409, { type: 'https://virtue.app/errors/already-registered' }];
+      }
+      p.email = email;
+      return [204, null];
     }
     const active = /^\/internal\/v1\/staff\/([^/]+)\/active$/.exec(url);
     if (req.method === 'GET' && active) {
@@ -230,10 +243,11 @@ function send(res: ServerResponse, status: number, payload: unknown): void {
 }
 
 /** The scope each stubbed contract requires. */
-function scopeOf(service: 'people' | 'organization', url: string): string {
+function scopeOf(service: 'people' | 'organization', url: string, method?: string): string {
   if (service === 'people') {
     if (url.endsWith('/resolve-login')) return 'people:resolve-login';
-    return /\/clients\/[^/]+\/email$/.test(url) ? 'people:client-email-read' : 'people:staff-active';
+    if (/\/clients\/[^/]+\/email$/.test(url)) return method === 'PUT' ? 'people:client-email-set' : 'people:client-email-read';
+    return 'people:staff-active';
   }
   if (url.includes('/by-slug/')) return 'organization:tenant-by-slug';
   return url.endsWith('/identity') ? 'organization:tenant-identity' : 'organization:tenant-status';

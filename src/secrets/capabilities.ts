@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { EntityManager } from 'typeorm';
 import { newCapability, sha256 } from '../crypto/tokens';
 import type { Capability } from '../common/sensitive/capability';
@@ -25,6 +26,8 @@ interface LiveCapability {
   readonly userId: string;
   readonly staffId: string | null;
   readonly clientId: string | null;
+  /** EMAIL_CHANGE only: the requested address, sealed with the row id as associated data. */
+  readonly pendingEmail: Buffer | null;
 }
 
 export async function issueCapability(
@@ -33,6 +36,8 @@ export async function issueCapability(
   credentialId: string,
   occasion: Occasion,
   lifetimeMs: number,
+  /** EMAIL_CHANGE: seals the new address under the row's id. */
+  sealPendingEmail?: (rowId: string) => Buffer,
 ): Promise<Issued> {
   await em
     .createQueryBuilder()
@@ -42,7 +47,16 @@ export async function issueCapability(
     .execute();
   const capability = newCapability();
   const expiresAt = new Date(Date.now() + lifetimeMs);
-  await em.insert(SecretCapability, { tenantId, credentialId, occasion, tokenHash: sha256(capability), expiresAt });
+  const id = randomUUID();
+  await em.insert(SecretCapability, {
+    id,
+    tenantId,
+    credentialId,
+    occasion,
+    tokenHash: sha256(capability),
+    expiresAt,
+    pendingEmail: sealPendingEmail ? sealPendingEmail(id) : null,
+  });
   return { capability, expiresAt };
 }
 
@@ -57,6 +71,7 @@ export async function findLiveCapability(em: EntityManager, capability: Capabili
     .addSelect('cr.userId', 'userId')
     .addSelect('cr.staffId', 'staffId')
     .addSelect('cr.clientId', 'clientId')
+    .addSelect('c.pendingEmail', 'pendingEmail')
     .where('c.tokenHash = :hash AND c.retiredAt IS NULL AND c.expiresAt > now()', { hash: sha256(capability) })
     .getRawOne<LiveCapability>();
   return live ?? null;

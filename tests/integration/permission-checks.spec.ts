@@ -93,7 +93,7 @@ describe('permission checks', () => {
     const { servedRoutes } = await import('../support/routes');
     const { API_CONTROLLERS } = await import('../../src/app');
     const admin = servedRoutes(API_CONTROLLERS).filter(
-      (r) => r.includes('/api/v1/') && !r.includes('/api/v1/auth/'),
+      (r) => r.includes('/api/v1/') && !r.includes('/api/v1/auth/') && !r.includes('/api/v1/me/'),
     );
     expect(admin).toHaveLength(OPS.length);
   });
