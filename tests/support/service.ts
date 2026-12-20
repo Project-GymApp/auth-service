@@ -55,6 +55,9 @@ export function testEnv(over: Record<string, string> = {}): NodeJS.ProcessEnv {
   writeFileSync(join(clients, `${testClient().id}.${testClient().kid}.pem`), testClient().publicPem);
   // The same key also stands in for Platform Subscription, which calls owner provisioning.
   writeFileSync(join(clients, `platform-subscription.${testClient().kid}.pem`), testClient().publicPem);
+  // And for Scheduling and Catalog, whose grants 014 added.
+  writeFileSync(join(clients, `scheduling.${testClient().kid}.pem`), testClient().publicPem);
+  writeFileSync(join(clients, `catalog.${testClient().kid}.pem`), testClient().publicPem);
   return {
     AUTH_SERVICE_CLIENTS_DIR: clients,
     AUTH_TOKEN_ENDPOINT_URL: TOKEN_ENDPOINT_URL,

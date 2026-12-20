@@ -47,5 +47,6 @@ export function migrations(appPassword: string): MigrationClass[] {
     sqlMigration('ClientAccess0000000000011', '011_client_access.sql'),
     sqlMigration('ClientAccessPermission0000000000012', '012_client_access_permission.sql'),
     sqlMigration('ClientMessages0000000000013', '013_client_messages.sql'),
+    sqlMigration('SchedulingPermissions0000000000014', '014_scheduling_permissions.sql'),
   ];
 }

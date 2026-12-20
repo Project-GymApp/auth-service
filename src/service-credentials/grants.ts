@@ -46,4 +46,15 @@ export const GRANTS: readonly Grant[] = [
   { client: 'platform-subscription', audience: 'auth', scopes: ['auth:owner-provision'] },
   // Organization asks for the entitlements before it completes any gym.
   { client: 'organization', audience: 'platform-subscription', scopes: ['subscription:entitlements'] },
+  // Scheduling (014): a client's status, names on lists, a leader at write, a cancellation email's address;
+  // the gym's name and branch names; booking eligibility.
+  {
+    client: 'scheduling',
+    audience: 'people',
+    scopes: ['people:person-summary', 'people:person-summaries', 'people:staff-active', 'people:client-email-read'],
+  },
+  { client: 'scheduling', audience: 'organization', scopes: ['organization:tenant-identity', 'organization:branches-list'] },
+  { client: 'scheduling', audience: 'billing', scopes: ['billing:booking-eligibility'] },
+  // Catalog checks the activities a plan includes (014 C34).
+  { client: 'catalog', audience: 'scheduling', scopes: ['scheduling:activity-read'] },
 ];
