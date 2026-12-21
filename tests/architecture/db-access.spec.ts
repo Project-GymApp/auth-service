@@ -47,16 +47,20 @@ describe('architecture: database access', () => {
     expect(named(/\.query(<[^>]*>)?\(/)).toEqual(RAW_SQL);
   });
 
-  it('opens a transaction without a tenant only in the relay, the catalog load, the client-assertion replay check and readiness', () => {
+  it('opens a transaction without a tenant only in the relay, the catalog load, the client-assertion replay check, readiness and the operators of Virtue', () => {
     expect(named(/\.system\(/)).toEqual([
       'health/database-health.indicator.ts',
       'messaging/relay.service.ts',
+      // Operators belong to no gym (015 R-1102).
+      'operators/access.service.ts',
+      'operators/entrance.service.ts',
+      'operators/operators.service.ts',
       'permissions/catalog.service.ts',
       'service-credentials/token.service.ts',
     ]);
   });
 
-  it('builds the data source only in the database module and the migration runner', () => {
-    expect(named(/new DataSource\(/, all)).toEqual(['database/database.module.ts', 'database/migrate.ts']);
+  it('builds the data source only in the database module, the migration runner and the commands', () => {
+    expect(named(/new DataSource\(/, all)).toEqual(['database/database.module.ts', 'database/migrate.ts', 'database/with-database.ts']);
   });
 });

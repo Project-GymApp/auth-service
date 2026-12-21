@@ -11,6 +11,7 @@ import { HealthModule } from './health/health.module';
 import { JwksModule } from './jwks/jwks.module';
 import { correlationMiddleware } from './observability/correlation';
 import { OperatorModule } from './provisioning/operator.module';
+import { OperatorsModule } from './operators/operators.module';
 import { OwnerAccessModule } from './owner-access/owner-access.module';
 import { PermissionsModule } from './permissions/permissions.module';
 import { RecoveryModule } from './recovery/recovery.module';
@@ -30,14 +31,14 @@ import type { Listeners } from './common/interfaces/listeners.interface';
  * one core:
  *
  * - 8083  `/api/v1/**` for the client application, and `/internal/v1/**` (JWKS, and owner provisioning on a service token)
- * - 9083  `/operator/v1/**` - provisioning step 4, mounted on this port only
+ * - 9083  `/operator/v1/**` - provisioning step 4, and the console's entrance and operators, mounted on this port only
  * - 8183  health and metrics
  *
- * The operator module is imported by the operator listener ONLY, so no route
+ * The operator modules are imported by the operator listener ONLY, so no route
  * on the published port can reach it, whatever a proxy is told.
  */
 export const API_MODULES: Type[] = [SignInModule, SessionsModule, RecoveryModule, SecretsModule, PermissionsModule, RolesModule, StaffModule, ClientAccessModule, MeModule, JwksModule, ServiceCredentialsModule, OwnerAccessModule];
-export const OPERATOR_MODULES: Type[] = [OperatorModule];
+export const OPERATOR_MODULES: Type[] = [OperatorModule, OperatorsModule];
 export const MANAGEMENT_MODULES: Type[] = [HealthModule];
 
 const controllersOf = (modules: Type[]): Type[] =>

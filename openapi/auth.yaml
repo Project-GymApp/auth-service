@@ -25,6 +25,8 @@ tags:
     description: C13. Private network.
   - name: operator
     description: Port 9083. Static operator credential; any staff session refused.
+  - name: console
+    description: Port 9083, for the console (015). An operator's own session; the static credential refused.
 
 paths:
   /api/v1/auth/sign-in:
@@ -777,8 +779,234 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '503': { $ref: '#/components/responses/DependencyUnavailable' }
 
+  # --- The console (015 contracts/operator-identity-api.md) ---------------------------------
+  /operator/v1/session:
+    post:
+      tags: [console]
+      operationId: enterConsole
+      description: >
+        Email, password and the phone's code in one request. Every refusal is one 401 with the same body, in
+        comparable time - unknown, wrong, used code, invited, deactivated, locked or over the source's limit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, code]
+              additionalProperties: false
+              properties:
+                email: { type: string, minLength: 1, maxLength: 254 }
+                password: { type: string, minLength: 1 }
+                code: { $ref: '#/components/schemas/PhoneCode' }
+      responses:
+        '200': { $ref: '#/components/responses/OperatorSession' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401':
+          description: invalid-credentials.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /operator/v1/session/renew:
+    post:
+      tags: [console]
+      operationId: renewOperatorSession
+      description: A new access token. The session token does not change, so repeating it is harmless.
+      requestBody: { $ref: '#/components/requestBodies/SessionToken' }
+      responses:
+        '200':
+          description: Still inside.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accessToken, expiresIn, operator, endsAt]
+                additionalProperties: false
+                properties:
+                  accessToken: { type: string }
+                  expiresIn: { type: integer, maximum: 45 }
+                  operator: { $ref: '#/components/schemas/OperatorIdentity' }
+                  endsAt: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401':
+          description: session-ended. Signed out, 30 minutes unused, 12 hours, restarted or deactivated - one answer.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /operator/v1/session/end:
+    post:
+      tags: [console]
+      operationId: endOperatorSession
+      requestBody: { $ref: '#/components/requestBodies/SessionToken' }
+      responses:
+        '204': { description: Ended, or there was nothing to end. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /operator/v1/access/enrolment:
+    post:
+      tags: [console]
+      operationId: operatorEnrolment
+      description: The key an unused invitation offers to link to the phone; the same one on every call.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [link]
+              additionalProperties: false
+              properties:
+                link: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        '200':
+          description: Whose link it is, and the key.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [name, email, key, uri]
+                additionalProperties: false
+                properties:
+                  name: { type: string }
+                  email: { type: string }
+                  key: { type: string, description: 'Base32, as an authenticator application takes it.' }
+                  uri: { type: string, description: 'otpauth address, for the QR.' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '410': { $ref: '#/components/responses/LinkNotUsable' }
+        '429': { $ref: '#/components/responses/TooManyAttempts' }
+
+  /operator/v1/access:
+    post:
+      tags: [console]
+      operationId: setOperatorAccess
+      description: Sets the link holder's password and phone, proving a first code, and enters.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [link, password, code]
+              additionalProperties: false
+              properties:
+                link: { type: string, minLength: 1, maxLength: 200 }
+                password: { $ref: '#/components/schemas/SecretValue' }
+                code: { $ref: '#/components/schemas/PhoneCode' }
+      responses:
+        '200': { $ref: '#/components/responses/OperatorSession' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '410': { $ref: '#/components/responses/LinkNotUsable' }
+        '422':
+          description: secret-out-of-bounds or code-not-valid. The link stays usable.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/TooManyAttempts' }
+
+  /operator/v1/recovery:
+    post:
+      tags: [console]
+      operationId: recoverOperatorPassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              additionalProperties: false
+              properties:
+                email: { type: string, minLength: 1, maxLength: 254 }
+      responses:
+        '202': { description: 'Always, before any work: whether the email is an operator is not said.' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /operator/v1/recovery/redeem:
+    post:
+      tags: [console]
+      operationId: redeemOperatorRecovery
+      description: Sets the link holder's password only, ends every session and tells them. Entering still asks for the code.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [link, password]
+              additionalProperties: false
+              properties:
+                link: { type: string, minLength: 1, maxLength: 200 }
+                password: { $ref: '#/components/schemas/SecretValue' }
+      responses:
+        '204': { description: Set. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '410': { $ref: '#/components/responses/LinkNotUsable' }
+        '422': { $ref: '#/components/responses/SecretOutOfBounds' }
+        '429': { $ref: '#/components/responses/TooManyAttempts' }
+
+  /operator/v1/me:
+    get:
+      tags: [console]
+      operationId: operatorAccount
+      security: [{ operatorSession: [] }]
+      responses:
+        '200':
+          description: The operator whose session it is.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, name, email, session]
+                additionalProperties: false
+                properties:
+                  id: { type: string, format: uuid }
+                  name: { type: string }
+                  email: { type: string }
+                  session:
+                    type: object
+                    required: [startedAt, endsAt]
+                    additionalProperties: false
+                    properties:
+                      startedAt: { type: string, format: date-time }
+                      endsAt: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /operator/v1/me/password:
+    post:
+      tags: [console]
+      operationId: changeOperatorPassword
+      security: [{ operatorSession: [] }]
+      description: The session's own operator only. The other sessions end, and a notice is sent.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword, newPassword]
+              additionalProperties: false
+              properties:
+                currentPassword: { type: string, minLength: 1 }
+                newPassword: { $ref: '#/components/schemas/SecretValue' }
+      responses:
+        '204': { description: Changed. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401':
+          description: No valid session, or invalid-credentials for a wrong current password, which counts towards the lock.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/SecretOutOfBounds' }
+
 components:
   securitySchemes:
+    operatorSession:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: An operator's access token (015) - typ op+jwt, token_use operator, aud virtue-console, 45 seconds. Refused on every other route.
     session:
       type: http
       scheme: bearer
@@ -819,7 +1047,43 @@ components:
       in: query
       schema: { type: string }
 
+  requestBodies:
+    SessionToken:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [sessionToken]
+            additionalProperties: false
+            properties:
+              sessionToken: { type: string, minLength: 1, maxLength: 200 }
+
   responses:
+    OperatorSession:
+      description: Inside. The session token is shown this once.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [sessionToken, accessToken, expiresIn, operator, endsAt]
+            additionalProperties: false
+            properties:
+              sessionToken: { type: string }
+              accessToken: { type: string }
+              expiresIn: { type: integer, maximum: 45 }
+              operator: { $ref: '#/components/schemas/OperatorIdentity' }
+              endsAt: { type: string, format: date-time }
+    LinkNotUsable:
+      description: link-not-usable. Used, expired, replaced or unknown - one answer.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Error' }
+    TooManyAttempts:
+      description: More than 30 an hour from one source. Retry-After says when.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Error' }
     BadRequest:
       description: Malformed body. Names the fields at fault, never their values.
       content:
@@ -907,6 +1171,19 @@ components:
       additionalProperties: false
       properties:
         refreshToken: { type: string, minLength: 1 }
+
+    OperatorIdentity:
+      type: object
+      required: [id, name, email]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string }
+
+    PhoneCode:
+      type: string
+      pattern: '^\d{6}$'
 
     SecretValue:
       type: string

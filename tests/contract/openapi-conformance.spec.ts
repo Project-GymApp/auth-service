@@ -51,6 +51,15 @@ describe('contract: OpenAPI conformance', () => {
         'post /internal/v1/oauth/token',
         'put /internal/v1/tenants/{tenantId}/owner',
         'put /operator/v1/tenants/{tenantId}/owner',
+        'post /operator/v1/session',
+        'post /operator/v1/session/renew',
+        'post /operator/v1/session/end',
+        'post /operator/v1/access/enrolment',
+        'post /operator/v1/access',
+        'post /operator/v1/recovery',
+        'post /operator/v1/recovery/redeem',
+        'get /operator/v1/me',
+        'post /operator/v1/me/password',
       ].sort(),
     );
   });

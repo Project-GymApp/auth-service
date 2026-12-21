@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { issueCapability } from '../../src/secrets/capabilities';
 import amqplib from 'amqplib';
+import { AccessService } from '../../src/operators/access.service';
+import { activeOperator, bearer, callConsole, codeOf, enter, freshCode, invited, lastLink, operatorMail } from '../support/operators';
 import type { RunningService } from '../support/service';
 import { waitFor } from '../support/wait';
 import { SecretsHarness } from './harness';
@@ -29,6 +31,12 @@ export const REQUIRED_PATHS = [
   'self-service change',
   'self-service change: wrong current secret',
   'staff deactivated',
+  'operator invited, access set',
+  'operator access refused',
+  'operator entered, session renewed and ended',
+  'operator entrance refused',
+  'operator recovery',
+  'operator password changed',
 ] as const;
 
 export type SecretsPath = (typeof REQUIRED_PATHS)[number];
@@ -38,6 +46,82 @@ export interface SecretsContext {
 }
 
 export const SCENARIOS: Partial<Record<SecretsPath, (ctx: SecretsContext) => Promise<void>>> = {
+  // --- Virtue's operators (015). Their mail names no gym, so each drains it and looks itself. ---
+  'operator invited, access set': ({ svc }) =>
+    prove(svc, 'operator access set', async (h) => {
+      const o = await invited(svc);
+      h.watch(o.email, o.name, o.key, o.password, o.link);
+      const res = await (await callConsole(svc, '/access', { body: { link: o.link, password: o.password, code: codeOf(o.key) } })).text();
+      h.watch((JSON.parse(res) as { sessionToken: string }).sessionToken);
+      h.record(HOLDER, res);
+      await svc.w.relay.drain();
+      if ((await operatorMail(svc, o.email)).length) throw new Error('an operator\'s mail stayed in delivery_outbox after the relay drained');
+      return () => h.assertSeenIn('broker notification/message.send', o.link);
+    }),
+
+  'operator access refused': ({ svc }) =>
+    prove(svc, 'operator access refused', async (h) => {
+      const o = await invited(svc);
+      const forged = `forged-${randomUUID()}`;
+      h.watch(o.email, o.name, o.key, o.password, o.link, forged);
+      const set = async (link: string, password: string, code: string) => h.record('response', await (await callConsole(svc, '/access', { body: { link, password, code } })).text());
+      await set(forged, o.password, codeOf(o.key));
+      await set(o.link, 'short-ish', codeOf(o.key));
+      await set(o.link, o.password, codeOf(o.key, 0));
+      await set(o.link, o.password, 'not a code');
+      h.record('response', await (await callConsole(svc, '/access/enrolment', { body: { link: forged } })).text());
+      h.record('response', await (await callConsole(svc, '/recovery/redeem', { body: { link: forged, password: o.password } })).text());
+    }),
+
+  'operator entered, session renewed and ended': ({ svc }) =>
+    prove(svc, 'operator entered', async (h) => {
+      const o = await activeOperator(svc);
+      const s = await enter(svc, o);
+      h.watch(o.email, o.name, o.key, o.password, s.sessionToken, s.accessToken);
+      const renewed = await (await callConsole(svc, '/session/renew', { body: { sessionToken: s.sessionToken } })).text();
+      h.watch((JSON.parse(renewed) as { accessToken: string }).accessToken);
+      h.record(HOLDER, renewed);
+      for (const path of ['/session/end', '/session/renew']) h.record('response', await (await callConsole(svc, path, { body: { sessionToken: s.sessionToken } })).text());
+    }),
+
+  'operator entrance refused': ({ svc }) =>
+    prove(svc, 'operator refused', async (h) => {
+      const o = await activeOperator(svc);
+      const stranger = `stranger-${randomUUID()}@example.test`;
+      const wrong = `wrong password ${randomUUID()}`;
+      h.watch(o.email, o.name, o.key, o.password, stranger, wrong);
+      const attempt = async (email: string, password: string, code: string) => h.record('response', await (await callConsole(svc, '/session', { body: { email, password, code } })).text());
+      await attempt(stranger, o.password, codeOf(o.key));
+      await attempt(o.email, o.password, codeOf(o.key, 0));
+      for (let i = 0; i < 4; i++) await attempt(o.email, wrong, codeOf(o.key));
+      await attempt(o.email, o.password, await freshCode(svc, o));
+      await attempt(o.email, o.password, 'not a code');
+    }),
+
+  'operator recovery': ({ svc }) =>
+    prove(svc, 'operator recovery', async (h) => {
+      const o = await activeOperator(svc);
+      const stranger = `stranger-${randomUUID()}@example.test`;
+      for (const email of [o.email, stranger]) h.record('response', await (await callConsole(svc, '/recovery', { body: { email } })).text());
+      await svc.l.operator.get(AccessService).drained();
+      const link = await lastLink(svc, o.email);
+      const password = `recovered password ${randomUUID()}`;
+      h.watch(o.email, o.name, o.key, o.password, stranger, link, password);
+      h.record('response', await (await callConsole(svc, '/recovery/redeem', { body: { link, password } })).text());
+      return () => h.assertSeenIn('broker notification/message.send', link);
+    }),
+
+  'operator password changed': ({ svc }) =>
+    prove(svc, 'operator password changed', async (h) => {
+      const o = await activeOperator(svc);
+      const s = await enter(svc, o);
+      const [wrong, next] = [`wrong password ${randomUUID()}`, `changed password ${randomUUID()}`];
+      h.watch(o.email, o.name, o.key, o.password, s.sessionToken, s.accessToken, wrong, next);
+      for (const currentPassword of [wrong, o.password]) {
+        h.record('response', await (await callConsole(svc, '/me/password', { headers: bearer(s), body: { currentPassword, newPassword: next } })).text());
+      }
+    }),
+
   'provisioning (operator step 4)': ({ svc }) =>
     prove(svc, 'provisioning', async (h, touched) => {
       const gym = svc.gym();

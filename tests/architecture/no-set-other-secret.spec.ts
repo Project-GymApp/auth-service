@@ -6,18 +6,23 @@ import { doc, documented, servedRoutes } from '../support/routes';
 /**
  * No operation, through any interface, lets anyone
  * set another person's secret - not the operator, not the owner-level role.
- * Two paths set a secret, and each acts on exactly one person it does not
+ * Two paths set a gym person's secret, and two an operator's (015), and each acts on
+ * exactly one person it does not
  * choose from the request: the capability's own holder, or the session's own
  * subject.
  */
 const SRC = join(__dirname, '..', '..', 'src');
-const SECRET_FIELDS = ['secret', 'password', 'newSecret', 'currentSecret'];
+const SECRET_FIELDS = ['secret', 'password', 'newSecret', 'currentSecret', 'currentPassword', 'newPassword'];
 
 /** The only operations that accept a secret, and whose secret each sets. */
 const ALLOWED: Record<string, string> = {
   'post /api/v1/auth/sign-in': 'none - it only verifies',
   'post /api/v1/auth/secret': "the capability holder's",
   'post /api/v1/auth/secret/change': "the session subject's",
+  'post /operator/v1/session': 'none - it only verifies',
+  'post /operator/v1/access': "the invitation holder's",
+  'post /operator/v1/recovery/redeem': "the recovery link holder's",
+  'post /operator/v1/me/password': "the session's own operator's",
 };
 
 function files(dir: string): string[] {
@@ -44,7 +49,7 @@ describe('architecture: nobody sets another person\'s secret', () => {
     for (const route of accepting) {
       const [method, path] = route.split(' ');
       expect({ route, pathNamesSomeone: /\{(staffId|userId|tenantId)\}/.test(path) }).toEqual({ route, pathNamesSomeone: false });
-      expect({ route, bodyNamesSomeone: bodyFields(method, path).some((f) => ['staffId', 'userId', 'credentialId'].includes(f)) }).toEqual({
+      expect({ route, bodyNamesSomeone: bodyFields(method, path).some((f) => ['staffId', 'userId', 'credentialId', 'operatorId'].includes(f)) }).toEqual({
         route,
         bodyNamesSomeone: false,
       });
@@ -56,12 +61,12 @@ describe('architecture: nobody sets another person\'s secret', () => {
     expect(servedRoutes([...API_CONTROLLERS, ...OPERATOR_CONTROLLERS]).filter((r) => !ops.has(r))).toEqual([]);
   });
 
-  it('a stored hash is written in exactly two places: redemption and change', () => {
+  it('a stored hash is written only where its own holder sets it: redemption and change, and an operator\'s access', () => {
     const writers = files(SRC)
-      .filter((f) => /\bpasswordHash\s*:/.test(readFileSync(f, 'utf8')))
+      .filter((f) => /\bpasswordHash: hash\b/.test(readFileSync(f, 'utf8')))
       .map((f) => relative(SRC, f).split(sep).join('/'))
       .sort();
-    expect(writers).toEqual(['secrets/change.service.ts', 'secrets/redemption.service.ts']);
+    expect(writers).toEqual(['operators/access.service.ts', 'secrets/change.service.ts', 'secrets/redemption.service.ts']);
   });
 
   it('each writer picks the credential from the capability or the session - never from the request', () => {
