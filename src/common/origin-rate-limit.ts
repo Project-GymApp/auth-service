@@ -35,6 +35,12 @@ export class OriginRateLimit {
     return w.count <= this.limit;
   }
 
+  /** Until the origin's window ends and it may ask again. */
+  retryAfterSeconds(origin: string): number {
+    const w = this.windows.get(origin);
+    return w ? Math.max(1, Math.ceil((w.start + WINDOW_MS - this.now()) / 1000)) : 1;
+  }
+
   private sweep(t: number): void {
     for (const [origin, w] of this.windows) if (t - w.start >= WINDOW_MS) this.windows.delete(origin);
   }
