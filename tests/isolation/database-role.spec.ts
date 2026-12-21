@@ -66,8 +66,13 @@ describe('isolation: the application role', () => {
     for (const p of ['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) expect(await has('permissions', p)).toBe(false);
   });
 
+  it('adds to what was done to operators, and never rewrites it', async () => {
+    for (const p of ['SELECT', 'INSERT']) expect(await has('operator_actions', p)).toBe(true);
+    for (const p of ['UPDATE', 'DELETE', 'TRUNCATE']) expect(await has('operator_actions', p)).toBe(false);
+  });
+
   it('can still do its job on every other table', async () => {
-    for (const t of (await tables()).filter((x) => x !== 'permissions')) {
+    for (const t of (await tables()).filter((x) => x !== 'permissions' && x !== 'operator_actions')) {
       for (const p of ['SELECT', 'INSERT', 'UPDATE']) {
         expect({ t, p, granted: await has(t, p) }).toEqual({ t, p, granted: true });
       }
