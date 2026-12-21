@@ -52,7 +52,7 @@ interface SignInRequest {
  * ponytail: fixed floor; a refusal path slower than this (a dependency near its
  * timeout, a loaded machine) is timed as it is. Raise it if tests/enumeration drifts.
  */
-const REFUSAL_FLOOR_MS = 200;
+export const REFUSAL_FLOOR_MS = 200;
 
 export function invalidCredentials(): ApiError {
   return new ApiError(401, 'invalid-credentials', 'Invalid credentials');

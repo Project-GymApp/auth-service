@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AppConfig } from '../config/app-config';
 import type { EntityManager } from 'typeorm';
+import { Operator } from '../operators/entities/operator.entity';
 import { Credential } from './entities/credential.entity';
 
 /**
@@ -9,6 +10,8 @@ import { Credential } from './entities/credential.entity';
  * credential for `minutes`. A lock that has run out starts the count afresh.
  * A successful verification - or a secret set through a capability - resets
  * it. While locked, attempts are refused without being counted.
+ *
+ * An operator's account locks by the same rule and numbers (015 R-1102).
  */
 @Injectable()
 export class LockoutService {
@@ -25,8 +28,8 @@ export class LockoutService {
   }
 
   /** Counts one failure. True when this failure is the one that locked it. */
-  async recordFailure(em: EntityManager, credentialId: string): Promise<boolean> {
-    const credential = await em.findOne(Credential, { where: { id: credentialId }, lock: { mode: 'pessimistic_write' } });
+  async recordFailure(em: EntityManager, id: string, account: typeof Credential | typeof Operator = Credential): Promise<boolean> {
+    const credential = await em.findOne<Credential | Operator>(account, { where: { id }, lock: { mode: 'pessimistic_write' } });
     if (!credential || this.isLocked(credential.lockedUntil)) return false;
 
     // A lock that has expired is history: this failure is the first of a new run.
@@ -34,13 +37,13 @@ export class LockoutService {
     const locks = failures >= this.threshold;
     await em
       .createQueryBuilder()
-      .update(Credential)
+      .update<Credential | Operator>(account)
       .set({
         failedAttempts: locks ? 0 : failures,
         lockedUntil: locks ? () => 'now() + make_interval(mins => :minutes)' : null,
         updatedAt: () => 'now()',
       })
-      .where({ id: credentialId })
+      .where({ id })
       .setParameter('minutes', this.minutes)
       .execute();
     return locks;
