@@ -70,6 +70,7 @@ export function testEnv(over: Record<string, string> = {}): NodeJS.ProcessEnv {
     AUTH_SIGNING_KEYS_DIR: dir,
     AUTH_SIGNING_KID: 'k-1',
     AUTH_OUTBOX_KEY: randomBytes(32).toString('base64'),
+    AUTH_OPERATOR_TOTP_KEY: randomBytes(32).toString('base64'),
     AUTH_OPERATOR_CREDENTIAL: OPERATOR_CREDENTIAL,
     ...over,
   };

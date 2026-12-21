@@ -14,7 +14,7 @@ const shut = (running: { close(): Promise<void> }) => running.close();
 
 describe('startup', () => {
   it('refuses bad configuration, naming variables and never values', () => {
-    const e = env({ AUTH_OPERATOR_CREDENTIAL: 'too-short-secret-value', AUTH_OUTBOX_KEY: 'bm90LTMyLWJ5dGVz' });
+    const e = env({ AUTH_OPERATOR_CREDENTIAL: 'too-short-secret-value', AUTH_OUTBOX_KEY: 'bm90LTMyLWJ5dGVz', AUTH_OPERATOR_TOTP_KEY: 'c2hvcnQ=' });
     delete e.PEOPLE_BASE_URL;
     let message = '';
     try {
@@ -25,6 +25,7 @@ describe('startup', () => {
     expect(message).toMatch(/PEOPLE_BASE_URL/);
     expect(message).toMatch(/AUTH_OPERATOR_CREDENTIAL/);
     expect(message).toMatch(/AUTH_OUTBOX_KEY/);
+    expect(message).toMatch(/AUTH_OPERATOR_TOTP_KEY/);
     expect(message).not.toContain('too-short-secret-value');
     expect(message).not.toContain('bm90LTMyLWJ5dGVz');
   });

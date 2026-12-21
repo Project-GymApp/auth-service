@@ -8,6 +8,7 @@ import { OutboundCredentials } from './outbound-credentials.service';
 import { ServiceTokens } from './service-tokens.service';
 import { SessionTokens } from './session-token.service';
 import { SigningKeys } from './signing-keys.service';
+import { Totp } from './totp.service';
 
 /**
  * Keys load at construction, so a missing or undersized signing key or a
@@ -33,10 +34,11 @@ type Config = ConfigService<AppConfig, true>;
       useFactory: (c: Config) => new OutboxCipher(c.get('AUTH_OUTBOX_KEY', { infer: true })),
       inject: [ConfigService],
     },
+    { provide: Totp, useFactory: (c: Config) => new Totp(c.get('AUTH_OPERATOR_TOTP_KEY', { infer: true })), inject: [ConfigService] },
     { provide: ServiceTokens, useFactory: (keys: SigningKeys) => new ServiceTokens(keys), inject: [SigningKeys] },
     { provide: OperatorTokens, useFactory: (keys: SigningKeys) => new OperatorTokens(keys), inject: [SigningKeys] },
     { provide: OutboundCredentials, useFactory: (tokens: ServiceTokens) => new OutboundCredentials(tokens), inject: [ServiceTokens] },
   ],
-  exports: [PasswordService, SigningKeys, SessionTokens, OutboxCipher, ServiceTokens, OperatorTokens, OutboundCredentials],
+  exports: [PasswordService, SigningKeys, SessionTokens, OutboxCipher, Totp, ServiceTokens, OperatorTokens, OutboundCredentials],
 })
 export class CryptoModule {}

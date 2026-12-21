@@ -36,6 +36,8 @@ export class AppConfig {
   @IsString() @MinLength(1) AUTH_SIGNING_KEYS_DIR!: string;
   @IsString() @Matches(/^[A-Za-z0-9._-]+$/) AUTH_SIGNING_KID!: string;
   @Is32ByteBase64() AUTH_OUTBOX_KEY!: string;
+  // Seals the keys of the operators' phones. Losing it unlinks every phone (015 R-1105).
+  @Is32ByteBase64() AUTH_OPERATOR_TOTP_KEY!: string;
   // Long enough that guessing it is not the weak point.
   @IsString() @MinLength(32) AUTH_OPERATOR_CREDENTIAL!: string;
 
