@@ -2,6 +2,7 @@ import { API_CONTROLLERS, OPERATOR_CONTROLLERS } from '../../src/app';
 import { Secret } from '../../src/common/sensitive/secret';
 import { issueCapability } from '../../src/secrets/capabilities';
 import { TENANT_SCOPED } from '../support/db';
+import { activeOperator, callConsole, enter } from '../support/operators';
 import { documented, servedRoutes } from '../support/routes';
 import { RunningService, type Gym } from '../support/service';
 
@@ -284,6 +285,35 @@ const CASES: Record<string, (ctx: Ctx) => Promise<void>> = {
     expect(await del(a.employeeId)).toBe(204);
   },
 };
+
+/**
+ * The operators' entrance (015) belongs to no gym: A's session, with B's owner's own email and secret, opens
+ * nothing of it. The control is an operator, for whom it opens.
+ */
+const OPERATOR_ENTRANCE: Record<string, (b: Party) => { status: number; body?: unknown }> = {
+  'post /operator/v1/access/enrolment': () => ({ status: 410, body: { link: 'a'.repeat(43) } }),
+  'post /operator/v1/access': (b) => ({ status: 410, body: { link: 'a'.repeat(43), password: b.secret, code: '123456' } }),
+  'post /operator/v1/session': (b) => ({ status: 401, body: { email: b.owner.email, password: b.secret, code: '123456' } }),
+  'post /operator/v1/session/renew': (b) => ({ status: 401, body: { sessionToken: b.session.refreshToken } }),
+  // One answer for any address; no message goes to B's owner (the snapshot covers the outbox).
+  'post /operator/v1/recovery': (b) => ({ status: 202, body: { email: b.owner.email } }),
+  'post /operator/v1/recovery/redeem': (b) => ({ status: 410, body: { link: 'a'.repeat(43), password: b.secret } }),
+  'get /operator/v1/me': () => ({ status: 401 }),
+  'post /operator/v1/me/password': (b) => ({ status: 401, body: { currentPassword: b.secret, newPassword: 'another secret for the test' } }),
+  // Ending answers alike whatever the token; B's session goes on (the snapshot).
+  'post /operator/v1/session/end': (b) => ({ status: 204, body: { sessionToken: b.session.refreshToken } }),
+};
+
+for (const [route, attempt] of Object.entries(OPERATOR_ENTRANCE)) {
+  CASES[route] = async ({ svc, a, b }) => {
+    const [method, path] = route.split(' ');
+    const { status, body } = attempt(b);
+    const headers = { authorization: `Bearer ${a.session.accessToken}` };
+    const res = await callConsole(svc, path.replace('/operator/v1', ''), { method: method.toUpperCase(), body, headers });
+    expect(res.status).toBe(status);
+    expect((await enter(svc, await activeOperator(svc))).accessToken).toBeTruthy();
+  };
+}
 
 /** The same token, with another gym's id where its tenant prefix goes. */
 function withTenantPrefix(token: string, tenantId: string): string {
