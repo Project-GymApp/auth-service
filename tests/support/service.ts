@@ -9,6 +9,7 @@ import type { Client } from 'pg';
 import { createCore, serve, shutdown } from '../../src/app';
 import type { Listeners } from '../../src/common/interfaces/listeners.interface';
 import { RecoveryService } from '../../src/recovery/recovery.service';
+import { OperatorTokens } from '../../src/crypto/operator-token.service';
 import { OutboxCipher } from '../../src/crypto/outbox-cipher.service';
 import { SessionTokens } from '../../src/crypto/session-token.service';
 import { SigningKeys } from '../../src/crypto/signing-keys.service';
@@ -89,6 +90,7 @@ export interface Handles {
   readonly relay: Relay;
   readonly metrics: Metrics;
   readonly tokens: SessionTokens;
+  readonly operatorTokens: OperatorTokens;
   readonly keys: SigningKeys;
   readonly cipher: OutboxCipher;
   readonly password: PasswordService;
@@ -103,6 +105,7 @@ export function handles(core: INestApplicationContext, l: Listeners): Handles {
     relay: core.get(Relay),
     metrics: core.get(Metrics),
     tokens: core.get(SessionTokens),
+    operatorTokens: core.get(OperatorTokens),
     keys: core.get(SigningKeys),
     cipher: core.get(OutboxCipher),
     password: core.get(PasswordService),
