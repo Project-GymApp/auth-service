@@ -2,6 +2,7 @@ import { type DynamicModule, type INestApplicationContext, Module } from '@nestj
 import { ConfigService } from '@nestjs/config';
 import { OrganizationClient } from './clients/organization.client';
 import { PeopleClient } from './clients/people.client';
+import { OperatorTokens } from './crypto/operator-token.service';
 import { OutboxCipher } from './crypto/outbox-cipher.service';
 import { PasswordService } from './crypto/password.service';
 import { ServiceTokens } from './crypto/service-tokens.service';
@@ -13,7 +14,7 @@ import { OutboxService } from './messaging/outbox.service';
 import { Metrics } from './observability/metrics';
 
 /** What feature modules may inject from the core. */
-const SHARED = [ConfigService, Metrics, SigningKeys, SessionTokens, ServiceTokens, OutboxCipher, PasswordService, PeopleClient, OrganizationClient, DeliveryOutboxService, OutboxService, TenantTransaction];
+const SHARED = [ConfigService, Metrics, SigningKeys, SessionTokens, ServiceTokens, OperatorTokens, OutboxCipher, PasswordService, PeopleClient, OrganizationClient, DeliveryOutboxService, OutboxService, TenantTransaction];
 
 /**
  * The core's instances, handed to a listener's container as values. Global,
