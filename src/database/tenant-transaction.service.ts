@@ -12,7 +12,8 @@ import { DataSource, type EntityManager } from 'typeorm';
  * builder it takes from it runs on the same connection, under the policy.
  *
  * `system()` opens one with no tenant: every tenant-scoped table then reads as
- * empty, so it reaches only `outbox`, `delivery_outbox` and `permissions`.
+ * empty, so it reaches only `outbox`, `delivery_outbox`, `permissions` and the
+ * tables of Virtue's operators, who belong to no gym (015).
  *
  * Nothing else in the service may obtain a connection, a data source or a
  * repository; an architecture test holds that.

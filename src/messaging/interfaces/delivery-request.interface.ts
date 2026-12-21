@@ -3,7 +3,8 @@ import type { EmailAddress } from '../../common/sensitive/email-address';
 import type { MessageType } from './message-type.interface';
 
 export interface DeliveryRequest {
-  readonly tenantId: string;
+  /** Null only for a message to one of Virtue's operators (015). */
+  readonly tenantId: string | null;
   readonly type: MessageType;
   readonly to: EmailAddress;
   readonly variables: Record<string, string>;

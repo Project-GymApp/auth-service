@@ -61,8 +61,9 @@ export class Metrics {
     this.outcomes.inc({ tenant: tenant ?? UNRESOLVED, flow, outcome });
   }
 
-  lockout(tenant: string): void {
-    this.lockouts.inc({ tenant });
+  /** Without a tenant, an operator's account: a gym's credential always has one. */
+  lockout(tenant?: string): void {
+    this.lockouts.inc({ tenant: tenant ?? UNRESOLVED });
   }
 
   limited(tenant: string | undefined, limit: 'per_credential' | 'per_origin'): void {

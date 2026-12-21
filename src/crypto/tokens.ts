@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Capability } from '../common/sensitive/capability';
 import { RefreshToken } from '../common/sensitive/refresh-token';
+import { SessionToken } from '../common/sensitive/session-token';
 import type { Sensitive } from '../common/sensitive/sensitive';
 
 /**
@@ -13,6 +14,11 @@ const TENANT_BYTES = 16;
 /** 32 random bytes, base64url. Travels in an activation or recovery link. */
 export function newCapability(): Capability {
   return new Capability(randomBytes(RANDOM_BYTES).toString('base64url'));
+}
+
+/** 32 random bytes, base64url. An operator's session (015 R-1103). */
+export function newSessionToken(): SessionToken {
+  return new SessionToken(randomBytes(RANDOM_BYTES).toString('base64url'));
 }
 
 /**
@@ -39,4 +45,9 @@ export function splitTenant(token: RefreshToken): string | undefined {
 /** What is stored in place of a token or capability. */
 export function sha256(value: Sensitive): Buffer {
   return createHash('sha256').update(value.reveal()).digest();
+}
+
+/** The same as text, as the operator tables keep it. */
+export function sha256Hex(value: Sensitive): string {
+  return sha256(value).toString('hex');
 }
