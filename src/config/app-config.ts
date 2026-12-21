@@ -69,6 +69,9 @@ export class AppConfig {
   @PositiveInt() DELIVERY_CEILING_HOURS = 24;
   @PositiveInt() RELAY_INTERVAL_MS = 1000;
 
+  // --- Whose X-Forwarded-For is believed: Express's `trust proxy`, a comma-separated list of addresses or ranges.
+  @IsString() @MinLength(1) TRUSTED_PROXIES = 'loopback';
+
   // --- Ports
   @Port() APP_PORT = 8083;
   @Port() OPERATOR_PORT = 9083;

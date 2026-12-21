@@ -3,11 +3,10 @@
  * per origin per hour.
  *
  * ponytail: in-memory fixed window, per instance and lost on restart, so the
- * real ceiling is `limit` x instances per hour, reset by every deploy. It also
- * trusts whatever address the socket reports. Replace it when the gateway
- * shape is decided, which is also when the
- * client's origin becomes trustworthy. Keeping origins in the database to
- * count them would be a store of addresses this service must not have.
+ * real ceiling is `limit` x instances per hour, reset by every deploy. The
+ * origin is the caller's address past the proxies TRUSTED_PROXIES names.
+ * Keeping origins in the database to count them would be a store of addresses
+ * this service must not have.
  *
  * The per-credential limit is the one that protects a person; it is durable,
  * counted from secret_capabilities (recovery/recovery.service.ts).

@@ -80,6 +80,29 @@ describe('startup', () => {
     }
   });
 
+  it('counts each visitor behind the proxy, and does not believe an address the visitor writes', async () => {
+    const running = await boot(env({ RECOVERY_PER_ORIGIN_PER_HOUR: '1' }));
+    try {
+      const { metrics, recovery } = running.w;
+      const from = async (forwarded: string) => {
+        const res = await fetch(url(running.l.application, '/api/v1/auth/recovery'), {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-forwarded-for': forwarded },
+          body: JSON.stringify({ tenantSlug: 'iron-house', email: 'laura@example.com' }),
+        });
+        expect(res.status).toBe(202);
+        await recovery.drained();
+        return /limit="per_origin"\} (\d+)/.exec(await metrics.scrape())?.[1];
+      };
+      expect(await from('203.0.113.10')).toBeUndefined();
+      expect(await from('203.0.113.11')).toBeUndefined();
+      // What the proxy adds is the last address; the ones before it are the visitor's own words.
+      expect(await from('198.51.100.7, 203.0.113.10')).toBe('1');
+    } finally {
+      await shut(running);
+    }
+  });
+
   it('never echoes a malformed body', async () => {
     const running = await boot(env());
     try {
