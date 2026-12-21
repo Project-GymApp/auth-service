@@ -12,6 +12,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "migrate": "tsx src/database/migrate.ts",
+    "operator:create": "tsx src/operators/operators.cli.ts create",
+    "operator:restart": "tsx src/operators/operators.cli.ts restart",
     "test": "jest --runInBand",
     "test:unit": "jest tests/unit --runInBand",
     "test:secrets": "jest tests/secrets --runInBand",

@@ -102,7 +102,7 @@ A change that introduces any of these is wrong, however convenient:
 ```bash
 pnpm install
 docker compose up -d          # PostgreSQL on 5435, RabbitMQ on 5672
-cp .env.example .env          # then fill AUTH_OUTBOX_KEY and AUTH_OPERATOR_CREDENTIAL
+cp .env.example .env          # then fill AUTH_OUTBOX_KEY, AUTH_OPERATOR_TOTP_KEY and AUTH_OPERATOR_CREDENTIAL
 pnpm dev:keys                 # keys/dev-1.pem, 3072-bit RSA
 pnpm migrate
 pnpm dev:stubs                # People and Organization stubs on 18082 / 18081

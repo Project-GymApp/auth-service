@@ -159,6 +159,11 @@ export class RunningService {
     return svc;
   }
 
+  /** What this service runs with - a command run beside it takes the same. */
+  get configuration(): NodeJS.ProcessEnv {
+    return this.env;
+  }
+
   get keysDir(): string {
     return this.env.AUTH_SIGNING_KEYS_DIR!;
   }

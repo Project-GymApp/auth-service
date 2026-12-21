@@ -12,6 +12,9 @@ decision 12):
   gym**. Rotation is three configuration deploys (`docs/operations.md`). After a leak, do the third
   deploy at once rather than waiting out the 10 minutes. Mount the directory read-only, readable by
   this service alone.
+- **The operators' phone key** (`AUTH_OPERATOR_TOTP_KEY`). It seals the key each operator of Virtue linked to
+  their phone. **Losing or changing it unlinks every phone:** restart each operator's access afterwards
+  (`pnpm operator:restart --email …`, run where the service runs). Never the same value as the outbox key.
 - **The outbox key** (`AUTH_OUTBOX_KEY`). It decrypts the delivery requests waiting in
   `delivery_outbox`, and so the addresses and capabilities they carry. A deleted row survives in WAL
   and backups, where it is inert without this key. **Changing the key strands every pending
