@@ -94,7 +94,7 @@ export class Relay {
         .where('not_after <= now()')
         .returning('tenant_id AS "tenantId", message_type AS "messageType"')
         .execute();
-      for (const r of expired as { tenantId: string; messageType: string }[]) this.metrics.delivery(r.tenantId, r.messageType, 'expired_unpublished');
+      for (const r of expired as { tenantId: string | null; messageType: string }[]) this.metrics.delivery(r.tenantId, r.messageType, 'expired_unpublished');
 
       // Fewest attempts first: delivery requests are independent, so a row that
       // keeps failing - one sealed under a retired key never will succeed - must

@@ -5,7 +5,8 @@ import type { MessageType } from '../interfaces/message-type.interface';
 @Entity('delivery_outbox')
 export class DeliveryOutbox {
   @PrimaryColumn('uuid') id!: string;
-  @Column('uuid') tenantId!: string;
+  /** Null only for a message to one of Virtue's operators (015). */
+  @Column('uuid', { nullable: true }) tenantId!: string | null;
   @Column('varchar', { length: 30 }) messageType!: MessageType;
   @Column('bytea') ciphertext!: Buffer;
   @Column('bytea') iv!: Buffer;

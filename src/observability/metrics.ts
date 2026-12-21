@@ -69,8 +69,8 @@ export class Metrics {
     this.rateLimited.inc({ tenant: tenant ?? UNRESOLVED, limit });
   }
 
-  delivery(tenant: string, type: string, outcome: DeliveryOutcome): void {
-    this.deliveries.inc({ tenant, type, outcome });
+  delivery(tenant: string | null, type: string, outcome: DeliveryOutcome): void {
+    this.deliveries.inc({ tenant: tenant ?? UNRESOLVED, type, outcome });
   }
 
   notice(tenant: string | null, eventType: string): void {
