@@ -62,10 +62,25 @@ Five wrong passwords against a gym's short code and an employee's address lock t
 this (FR-008, research R-006). Recovery is unaffected and clears the lock. Both numbers are
 configuration.
 
+## The operator port
+
+An operator can suspend any gym, so their entrance asks for more than a gym's: a second factor, always. What
+the deployment must keep:
+
+- **Port 9083 is never published.** The console's origin forwards `/auth/operator/v1/` to it and removes any
+  `X-Operator-Credential` a browser sends; the gyms' origin does not reach it at all.
+- **The static credential is the server's.** It names no one, so nothing it does can be traced to a person. A
+  request with it and an `Authorization` is refused.
+- **A code serves once**, for its own 30 seconds and the next. Every refusal of the entrance is the same
+  answer after the same time, whatever failed.
+- **An access token outlives its session by 45 seconds at most** in the other two services. Here, changing
+  operators checks the person again inside the transaction.
+
 ## The per-origin recovery limit is per instance
 
-20 requests per origin per hour is counted in memory. It is per instance and lost on restart. It
-also trusts whatever address the socket reports, which behind a proxy is the proxy. It is revisited
+20 requests per origin per hour is counted in memory. It is per instance and lost on restart. The origin is
+the address the socket reports or, when that is one of `TRUSTED_PROXIES`, the one it forwards. Name only the
+deployment's own proxies there: whoever is believed chooses the address counted. It is revisited
 with the gateway (open decision 11). The limit that protects a person is the durable one: 3 per
 credential per hour, counted from `secret_capabilities`.
 
@@ -83,6 +98,8 @@ treat broker access, encryption at rest and the management interface as a securi
 - **A breached-password blocklist.** No source list has been chosen (R-004).
 - **Revoking an access token before it expires** (FR-038). The 10-minute lifetime is the bound.
   Suspension and deactivation stop renewal at once.
+- **A suspension read late** ends only the sessions opened before it: whoever entered after the gym opened
+  again stays. Someone who entered in the instant before the suspension cannot renew while it lasts.
 - **Recalling a queued email.** A recovery requested shortly before an employee is deactivated may
   still be delivered. Its link no longer works, because the capability was destroyed with the
   credential.

@@ -21,7 +21,7 @@ claims and broker messages (`parseAs`) · `@nestjs/terminus` for health · `argo
 | Port | Surface |
 |---|---|
 | `8083` | `/api/v1/**`: sign-in family, roles, assignments, catalog, authorization view · `/internal/v1/.well-known/jwks.json` (C13) · `/internal/v1/oauth/token`: service credentials for internal calls (C21) |
-| `9083` | `/operator/v1/**`: provisioning step 4. Mounted on this port only, behind a static credential, refused to any staff session |
+| `9083` | `/operator/v1/**`: provisioning step 4, behind the server's static credential · the console's entrance and Virtue's operators (015), behind an operator's own session. Mounted on this port only, refused to any staff, client or service token |
 | `8183` | `/health/live`, `/health/ready` (own database only), `/metrics` |
 
 Each port is its own Nest application over one shared core (`core.module.ts`, a standalone
@@ -46,6 +46,8 @@ src/
   owner-access/     owner access for self sign-up (C32)
   jwks/             C13
   provisioning/     provisioning step 4 - imported by the 9083 listener only
+  operators/        Virtue's operators: entrance with password and phone code, session, links, who is one,
+                    and the server's command - imported by the 9083 listener only
   health/           Terminus liveness and readiness (own database only), /metrics - 8183
   common/           errors and ApiErrorFilter, validation (ValidationPipe, parseAs), guards and
                     @RequiresPermission, origin rate limit; sensitive/ (Secret, Capability,
@@ -124,6 +126,24 @@ The catalog-coverage and delivery-request tests read the Organization, People an
 repositories from `ORGANIZATION_REPO`, `PEOPLE_REPO` and `NOTIFICATION_REPO`. These default to the
 sibling folders. A missing repository fails those tests; it never skips them.
 
+## Virtue's operators (015)
+
+Whoever looks after the platform enters the console with an email, a password and the code of their phone. They
+belong to no gym, and their token (`typ: op+jwt`, audience `virtue-console`, 45 seconds) opens the operator ports
+of Auth, Organization and Platform Subscription and nothing else. All of them can do the same.
+
+```bash
+pnpm operator:create --name "Julián Rojas" --email julian@example.com   # the first one
+pnpm operator:restart --email julian@example.com                        # the only one lost their phone
+```
+
+Both run where the service runs, with its settings, and print no link: it goes by email. After that, operators
+invite, restart and deactivate each other in the console, never themselves, so one always remains. Nobody is
+deleted, and `operator_actions` keeps who did what.
+
+`AUTH_OPERATOR_TOTP_KEY` seals the phone keys; see [`SECURITY.md`](SECURITY.md) before changing it.
+`TRUSTED_PROXIES` names the proxies whose `X-Forwarded-For` is believed: the limits by source count by it.
+
 ## Configuration
 
 Every variable is in `.env.example`. The service refuses to start on a missing or malformed value,
@@ -148,6 +168,8 @@ These are the numbers the specification left to planning. All are configuration.
 | Recovery rate | 3 per credential per hour (durable); 20 per origin per hour, **per instance** | FR-015 |
 | Accepted secret | 12–128 characters, no composition rules | FR-020 |
 | Access token | 10 minutes. It is also the longest a removed permission, a suspended gym or a deactivated employee keeps working | FR-032, FR-038 |
+| Operator session | 12 hours, or 30 minutes unused. Restarting or deactivating someone ends theirs; an open console is out within a minute | 015 FR-019 |
+| Entering as an operator | 5 failures lock the account 15 minutes; 30 attempts an hour per source | 015 FR-018 |
 | Refresh token | 12 hours from sign-in. Renewal does not extend it | FR-033 |
 | Consumed calls | 2 s, no retries | R-016 |
 
