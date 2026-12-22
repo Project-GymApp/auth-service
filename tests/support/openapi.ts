@@ -51,3 +51,36 @@ export async function expectConforms(res: Response, method: string, path: string
   }
   return body;
 }
+
+const operatorPaths = () => Object.entries(doc.paths as Record<string, Node>).filter(([path]) => path.startsWith('/operator/v1/'));
+
+/** Every documented operator route that is not a plain read, as `post /operator/v1/…`. */
+export const operatorChanges = () =>
+  operatorPaths()
+    .flatMap(([path, item]) => ['put', 'post', 'delete', 'patch'].filter((m) => item[m]).map((m) => `${m} ${path}`))
+    .sort();
+
+/** The name of every field an operator answer can carry, at any depth; errors aside. */
+export function fieldsOfAnswers(): string[] {
+  const names = new Set<string>();
+  const seen = new Set<unknown>();
+  const walk = (node: unknown): void => {
+    const n = deref(node);
+    if (!n || typeof n !== 'object' || seen.has(n)) return;
+    seen.add(n);
+    for (const [name, value] of Object.entries((n.properties as Node | undefined) ?? {})) {
+      names.add(name);
+      walk(value);
+    }
+    walk(n.items);
+    for (const part of [n.allOf, n.oneOf, n.anyOf].flatMap((p) => (p as Node[] | undefined) ?? [])) walk(part);
+  };
+  for (const [, item] of operatorPaths()) {
+    for (const method of ['get', 'put', 'post', 'delete', 'patch']) {
+      for (const [status, answer] of Object.entries(((item[method] as Node | undefined)?.responses as Node | undefined) ?? {})) {
+        if (status.startsWith('2')) for (const content of Object.values((deref(answer)?.content as Record<string, Node> | undefined) ?? {})) walk(content.schema);
+      }
+    }
+  }
+  return [...names].sort();
+}
