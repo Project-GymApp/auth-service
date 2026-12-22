@@ -1000,6 +1000,110 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
         '422': { $ref: '#/components/responses/SecretOutOfBounds' }
 
+  /operator/v1/operators:
+    get:
+      tags: [console]
+      operationId: listOperators
+      security: [{ operatorSession: [] }]
+      responses:
+        '200':
+          description: Everyone, deactivated included, by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                additionalProperties: false
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Operator' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [console]
+      operationId: inviteOperator
+      security: [{ operatorSession: [] }]
+      description: Sends the link by email. No answer shows it, and only that person sets their password and phone.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email]
+              additionalProperties: false
+              properties:
+                name: { type: string, minLength: 1, maxLength: 120 }
+                email: { type: string, format: email, maxLength: 254 }
+      responses:
+        '201':
+          description: Invited.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Operator' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: operator-exists, whatever their state. Restarting brings back a deactivated one.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /operator/v1/operators/{operatorId}:
+    parameters: [{ $ref: '#/components/parameters/OperatorId' }]
+    get:
+      tags: [console]
+      operationId: getOperator
+      security: [{ operatorSession: [] }]
+      responses:
+        '200':
+          description: The operator and what was done to their access, newest first.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OperatorDetail' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /operator/v1/operators/{operatorId}/restart:
+    parameters: [{ $ref: '#/components/parameters/OperatorId' }]
+    post:
+      tags: [console]
+      operationId: restartOperator
+      security: [{ operatorSession: [] }]
+      description: Forgets password and phone, ends every session and sends a new link. Also brings back a deactivated operator.
+      responses:
+        '200':
+          description: Invited again.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Operator' }
+        '401': { $ref: '#/components/responses/ActorUnauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: not-yourself.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /operator/v1/operators/{operatorId}/deactivate:
+    parameters: [{ $ref: '#/components/parameters/OperatorId' }]
+    post:
+      tags: [console]
+      operationId: deactivateOperator
+      security: [{ operatorSession: [] }]
+      description: Ends every session and link. Nothing they did is erased.
+      responses:
+        '200':
+          description: Deactivated.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Operator' }
+        '401': { $ref: '#/components/responses/ActorUnauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: not-yourself, or already-deactivated.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Error' }
+
 components:
   securitySchemes:
     operatorSession:
@@ -1028,6 +1132,11 @@ components:
       name: X-Operator-Credential
 
   parameters:
+    OperatorId:
+      name: operatorId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     RoleId:
       name: roleId
       in: path
@@ -1101,6 +1210,11 @@ components:
               accessToken: { type: string }
               refreshToken: { type: string }
               expiresIn: { type: integer, const: 600 }
+    ActorUnauthorized:
+      description: No valid session, or whoever acts stopped being an active operator meanwhile (015 R-1107).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Error' }
     Unauthorized:
       description: No valid session.
       content:
@@ -1180,6 +1294,51 @@ components:
         id: { type: string, format: uuid }
         name: { type: string }
         email: { type: string }
+
+    OperatorAuthor:
+      type: object
+      description: Another operator, or whoever runs the server (no id).
+      required: [type]
+      additionalProperties: false
+      properties:
+        type: { type: string, enum: [OPERATOR, SERVER] }
+        id: { type: string, format: uuid }
+
+    Operator:
+      type: object
+      required: [id, name, email, state, invitedBy, createdAt, lastEnteredAt]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string }
+        state: { type: string, enum: [INVITED, ACTIVE, DEACTIVATED] }
+        invitedBy: { $ref: '#/components/schemas/OperatorAuthor' }
+        createdAt: { type: string, format: date-time }
+        lastEnteredAt: { type: [string, 'null'], format: date-time }
+
+    OperatorDetail:
+      type: object
+      required: [id, name, email, state, invitedBy, createdAt, lastEnteredAt, actions]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string }
+        state: { type: string, enum: [INVITED, ACTIVE, DEACTIVATED] }
+        invitedBy: { $ref: '#/components/schemas/OperatorAuthor' }
+        createdAt: { type: string, format: date-time }
+        lastEnteredAt: { type: [string, 'null'], format: date-time }
+        actions:
+          type: array
+          items:
+            type: object
+            required: [kind, actor, occurredAt]
+            additionalProperties: false
+            properties:
+              kind: { type: string, enum: [INVITED, RESTARTED, DEACTIVATED, ACCESS_SET, PASSWORD_CHANGED] }
+              actor: { $ref: '#/components/schemas/OperatorAuthor' }
+              occurredAt: { type: string, format: date-time }
 
     PhoneCode:
       type: string

@@ -58,7 +58,7 @@ export async function lastLink(svc: RunningService, email: string): Promise<stri
 export async function invited(svc: RunningService): Promise<TestOperator & { link: string }> {
   const email = `operator-${randomUUID()}@example.test`;
   const name = 'Julián Rojas';
-  const id = await svc.l.operator.get(OperatorsService).invite({ name, email }, null);
+  const { id } = await svc.l.operator.get(OperatorsService).invite({ name, email }, null);
   const link = await lastLink(svc, email);
   const { key } = (await (await callConsole(svc, '/access/enrolment', { body: { link } })).json()) as { key: string };
   return { id, name, email, key, password: `operator secret ${randomUUID()}`, link };

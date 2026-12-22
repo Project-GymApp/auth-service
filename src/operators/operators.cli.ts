@@ -45,7 +45,7 @@ export async function run(args: string[], env: NodeJS.ProcessEnv): Promise<strin
   return withDatabase(config.DATABASE_URL, async (db) => {
     const operators = new OperatorsService(db, links, sessions);
     try {
-      const id = creates ? await operators.invite({ name, email }, null) : await operators.restart({ emailKey: emailKey(email) }, null);
+      const { id } = creates ? await operators.invite({ name, email }, null) : await operators.restart({ emailKey: emailKey(email) }, null);
       return `operator ${id}: an email with the link to set the password and the phone was requested`;
     } catch (err) {
       if (err instanceof ApiError && err.slug === 'operator-exists') throw new Error('there is already an operator with this email; use operator:restart', { cause: err });

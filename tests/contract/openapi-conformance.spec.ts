@@ -60,6 +60,11 @@ describe('contract: OpenAPI conformance', () => {
         'post /operator/v1/recovery/redeem',
         'get /operator/v1/me',
         'post /operator/v1/me/password',
+        'get /operator/v1/operators',
+        'post /operator/v1/operators',
+        'get /operator/v1/operators/{operatorId}',
+        'post /operator/v1/operators/{operatorId}/restart',
+        'post /operator/v1/operators/{operatorId}/deactivate',
       ].sort(),
     );
   });

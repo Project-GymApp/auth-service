@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { API_CONTROLLERS, OPERATOR_CONTROLLERS } from '../../src/app';
 import { Secret } from '../../src/common/sensitive/secret';
 import { issueCapability } from '../../src/secrets/capabilities';
@@ -300,6 +301,11 @@ const OPERATOR_ENTRANCE: Record<string, (b: Party) => { status: number; body?: u
   'post /operator/v1/recovery/redeem': (b) => ({ status: 410, body: { link: 'a'.repeat(43), password: b.secret } }),
   'get /operator/v1/me': () => ({ status: 401 }),
   'post /operator/v1/me/password': (b) => ({ status: 401, body: { currentPassword: b.secret, newPassword: 'another secret for the test' } }),
+  'get /operator/v1/operators': () => ({ status: 401 }),
+  'post /operator/v1/operators': (b) => ({ status: 401, body: { name: 'Sofía', email: b.owner.email } }),
+  'get /operator/v1/operators/{operatorId}': () => ({ status: 401 }),
+  'post /operator/v1/operators/{operatorId}/restart': () => ({ status: 401 }),
+  'post /operator/v1/operators/{operatorId}/deactivate': () => ({ status: 401 }),
   // Ending answers alike whatever the token; B's session goes on (the snapshot).
   'post /operator/v1/session/end': (b) => ({ status: 204, body: { sessionToken: b.session.refreshToken } }),
 };
@@ -309,7 +315,7 @@ for (const [route, attempt] of Object.entries(OPERATOR_ENTRANCE)) {
     const [method, path] = route.split(' ');
     const { status, body } = attempt(b);
     const headers = { authorization: `Bearer ${a.session.accessToken}` };
-    const res = await callConsole(svc, path.replace('/operator/v1', ''), { method: method.toUpperCase(), body, headers });
+    const res = await callConsole(svc, path.replace('/operator/v1', '').replace('{operatorId}', randomUUID()), { method: method.toUpperCase(), body, headers });
     expect(res.status).toBe(status);
     expect((await enter(svc, await activeOperator(svc))).accessToken).toBeTruthy();
   };

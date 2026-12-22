@@ -6,12 +6,13 @@ import { EntranceController } from './entrance.controller';
 import { EntranceService } from './entrance.service';
 import { OperatorLinksService } from './operator-links.service';
 import { OperatorSessionsService } from './operator-sessions.service';
+import { OperatorsController } from './operators.controller';
 import { OperatorsService } from './operators.service';
 
 /** Virtue's operators and the console's entrance (015). Served on the operator listener, 9083, and nowhere else. */
 @Module({
   imports: [CredentialsModule],
-  controllers: [EntranceController, AccessController],
+  controllers: [EntranceController, AccessController, OperatorsController],
   providers: [EntranceService, AccessService, OperatorsService, OperatorLinksService, OperatorSessionsService],
 })
 export class OperatorsModule {}
