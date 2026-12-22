@@ -1,9 +1,11 @@
 node_modules/
 dist/
 coverage/
-.git/
+.git
 .github/
 tests/
+keys/
+service-clients/
 Dockerfile*
 .dockerignore
 *.log
