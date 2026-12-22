@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # The catalog test (SC-021) reads both services' Permissions.java, and the
+      # The catalog test (SC-021) reads the permissions of all six services, and the
       # delivery-request test runs Notification's validator. A missing path
       # fails them - they are never skipped (research R-013).
       - uses: actions/checkout@v4
@@ -23,6 +23,26 @@ jobs:
           repository: Project-GymApp/people-service
           ref: develop
           path: deps/people-service
+      - uses: actions/checkout@v4
+        with:
+          repository: Project-GymApp/catalog-service
+          ref: develop
+          path: deps/catalog-service
+      - uses: actions/checkout@v4
+        with:
+          repository: Project-GymApp/membership-billing-service
+          ref: develop
+          path: deps/membership-billing-service
+      - uses: actions/checkout@v4
+        with:
+          repository: Project-GymApp/reporting-service
+          ref: develop
+          path: deps/reporting-service
+      - uses: actions/checkout@v4
+        with:
+          repository: Project-GymApp/scheduling-service
+          ref: develop
+          path: deps/scheduling-service
       # The delivery-request joint test runs Notification's own validator.
       - uses: actions/checkout@v4
         with:
@@ -45,4 +65,8 @@ jobs:
         env:
           ORGANIZATION_REPO: ${{ github.workspace }}/deps/organization-service
           PEOPLE_REPO: ${{ github.workspace }}/deps/people-service
+          CATALOG_REPO: ${{ github.workspace }}/deps/catalog-service
+          BILLING_REPO: ${{ github.workspace }}/deps/membership-billing-service
+          REPORTING_REPO: ${{ github.workspace }}/deps/reporting-service
+          SCHEDULING_REPO: ${{ github.workspace }}/deps/scheduling-service
           NOTIFICATION_REPO: ${{ github.workspace }}/deps/notification-service
