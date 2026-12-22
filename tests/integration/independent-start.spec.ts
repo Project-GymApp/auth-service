@@ -52,7 +52,8 @@ describe('independent start', () => {
     try {
       const g = await svc.activatedOwner();
       const t = g.tenant.tenantId;
-      await svc.owner.query('DELETE FROM delivery_outbox WHERE tenant_id = $1', [t]);
+      // Every tenant's: a pass takes 100, and other suites leave theirs waiting.
+      await svc.owner.query('DELETE FROM delivery_outbox');
 
       await svc.w.broker.stop();
       expect((await svc.recover(g)).status).toBe(202);

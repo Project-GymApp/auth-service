@@ -55,6 +55,8 @@ describe('secrets: every path is proven clean', () => {
 
   beforeAll(async () => {
     svc = await RunningService.start();
+    // A pass takes 100, and a reused database holds other runs' requests.
+    await svc.owner.query('DELETE FROM delivery_outbox');
   });
 
   afterAll(() => svc.close());
