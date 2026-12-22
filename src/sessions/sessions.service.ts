@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AppConfig } from '../config/app-config';
-import { type EntityManager, IsNull } from 'typeorm';
+import { type EntityManager, type FindOperator, IsNull } from 'typeorm';
 import { TenantTransaction } from '../database/tenant-transaction.service';
 import { SessionTokens } from '../crypto/session-token.service';
 import { newRefreshToken, sha256, splitTenant } from '../crypto/tokens';
@@ -35,14 +35,13 @@ export function cannotRenew(): ApiError {
 }
 
 /**
- * Revokes every unrevoked refresh token `by` selects - `{}` selects the whole
- * tenant the transaction is scoped to. Each row says whether
- * it had not yet expired: only those were live sessions, worth a notice.
+ * Revokes every unrevoked refresh token `by` selects, within the tenant the
+ * transaction is scoped to. Each row says whether it had not yet expired: only those were live sessions, worth a notice.
  * `live` is the database's clock, as everywhere expiry is judged.
  */
 export async function revokeRefreshTokens(
   em: EntityManager,
-  by: { staffId: string } | { clientId: string } | { tokenHash: Buffer } | Record<string, never>,
+  by: { staffId: string } | { clientId: string } | { tokenHash: Buffer } | { issuedAt: FindOperator<Date> },
   reason: NonNullable<RefreshTokenRecord['revokedReason']>,
 ): Promise<Array<{ staffId: string | null; clientId: string | null; live: boolean }>> {
   const { raw } = await em

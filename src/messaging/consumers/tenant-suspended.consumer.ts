@@ -1,4 +1,4 @@
-import type { EntityManager } from 'typeorm';
+import { type EntityManager, LessThanOrEqual } from 'typeorm';
 import type { TenantTransaction } from '../../database/tenant-transaction.service';
 import type { Broker } from '../broker.service';
 import type { Consumed } from '../interfaces/consumed.interface';
@@ -14,10 +14,13 @@ import { Consumer } from './consumer';
  * now; access tokens run out within their stated lifetime. No local state
  * records the suspension: sign-in and renewal refuse because Organization's
  * status says so, not because this service remembers.
+ *
+ * Only those opened before the suspension: read late, after the gym opened
+ * again, it must not end the sessions of whoever came back.
  */
 async function onTenantSuspended(outbox: OutboxService, em: EntityManager, event: Consumed<Record<string, unknown>>): Promise<void> {
   // Row-level security scopes `{}` to this tenant.
-  const revoked = await revokeRefreshTokens(em, {}, 'TENANT_SUSPENDED');
+  const revoked = await revokeRefreshTokens(em, { issuedAt: LessThanOrEqual(event.occurredAt) }, 'TENANT_SUSPENDED');
   if (revoked.some((r) => r.live)) {
     await outbox.notice(em, {
       tenantId: event.tenantId,

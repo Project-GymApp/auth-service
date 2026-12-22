@@ -58,6 +58,7 @@ export class Consumer<P> {
       eventId: env.eventId,
       eventType: env.eventType,
       tenantId: env.tenantId.toLowerCase(),
+      occurredAt: new Date(env.occurredAt),
       payload,
     };
 

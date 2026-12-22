@@ -202,6 +202,21 @@ describe('offboarding', () => {
     expect((await svc.signIn(g, g.secret)).status).toBe(200);
   });
 
+  it('a suspension read after the gym opened again ends the sessions from before it, and no later one', async () => {
+    const g = await svc.activatedOwner();
+    const t = g.tenant.tenantId;
+    const before = await svc.session(g, g.secret);
+    await new Promise((r) => setTimeout(r, 1_000));
+    const late = envelope('organization.tenant.suspended', t, { tenantId: t });
+    await new Promise((r) => setTimeout(r, 1_000));
+    const after = await svc.session(g, g.secret);
+
+    publish('virtue.organization', late);
+    await waitFor(async () => (await count("refresh_tokens WHERE tenant_id = $1 AND revoked_reason = 'TENANT_SUSPENDED'", t)) === 1, 10_000, 'the first session ended');
+    expect((await svc.refresh(before.refreshToken)).status).toBe(401);
+    expect((await svc.refresh(after.refreshToken)).status).toBe(200);
+  });
+
   it('a handler that keeps failing is retried, then dead-lettered rather than dropped; one that recovers is acked', async () => {
     const body = Buffer.from(JSON.stringify(envelope('people.staff.deactivated', randomUUID(), { staffId: randomUUID() })));
     let calls = 0;
