@@ -1,7 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Totp } from '../../src/crypto/totp.service';
 
-/** RFC 6238 appendix B, SHA-1, cut to the six digits this service uses; and the tolerance of R-1105. */
 describe('the code from the phone', () => {
   const totp = new Totp(randomBytes(32).toString('base64'));
   const key = Buffer.from('12345678901234567890').toString('base64');

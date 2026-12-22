@@ -10,11 +10,6 @@ import { OperatorSession } from './entities/operator-session.entity';
 import type { EnteredSession } from './interfaces/entered-session.interface';
 import type { RenewedSession } from './interfaces/renewed-session.interface';
 
-/**
- * The console's sessions (015 R-1103). One lives until sign-out, 30 minutes
- * without use or 12 hours, and only while its operator is active. Its token
- * does not rotate: a repeated renewal is harmless, and the server can end it.
- */
 const LIFETIME_MS = 12 * 3_600_000;
 const LIVE = "ended_at IS NULL AND now() < ends_at AND now() < last_used_at + interval '30 minutes'";
 const OF_ACTIVE = "EXISTS (SELECT 1 FROM operators o WHERE o.id = operator_id AND o.state = 'ACTIVE')";
@@ -31,7 +26,6 @@ export class OperatorSessionsService {
     return { sessionToken, ...(await this.access(operator, id, endsAt)) };
   }
 
-  /** Null whatever the reason it is over. The check and the use are one statement. */
   async renew(em: EntityManager, token: SessionToken): Promise<RenewedSession | null> {
     const { raw } = await em
       .createQueryBuilder()
@@ -53,7 +47,6 @@ export class OperatorSessionsService {
     await em.update(OperatorSession, { operatorId, endedAt: IsNull(), ...(keep ? { id: Not(keep) } : {}) }, { endedAt: () => 'now()', endReason });
   }
 
-  /** The session and operator an access token names, if both still stand. */
   async current(em: EntityManager, { operatorId, sessionId }: OperatorClaims): Promise<{ session: OperatorSession; operator: Operator } | null> {
     const session = await em.createQueryBuilder(OperatorSession, 's').where({ id: sessionId, operatorId, endedAt: IsNull() }).andWhere('now() < s.endsAt').getOne();
     const operator = session && (await em.findOneBy(Operator, { id: operatorId, state: 'ACTIVE' }));

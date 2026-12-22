@@ -7,11 +7,6 @@ import { waitFor } from '../support/wait';
 
 type Provisioned = { credentialId: string; roleId: string; activationExpiresAt: string };
 
-/**
- * Provisioning end to end: provision, redeem, and what a retry, a client-only person and a recovery redemption do.
- *
- * A never-set credential cannot sign in - checked through sign-in itself.
- */
 describe('provisioning and activation', () => {
   let svc: RunningService;
   let conn: ChannelModel;
@@ -68,8 +63,6 @@ describe('provisioning and activation', () => {
     expect(created).toHaveLength(1);
     expect(created[0]).toMatchObject({ actorType: 'SYSTEM', payload: { staffId: gym.owner.staffId } });
 
-    // The relay hands it to Notification, with the capability's expiry as the message's.
-    // The relay runs on a timer in production; here each poll is one pass.
     await waitFor(async () => {
       await svc.w.relay.drain();
       return published.some((m) => JSON.parse(m.content.toString()).tenantId === gym.tenant.tenantId);

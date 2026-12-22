@@ -15,11 +15,6 @@ import { waitFor } from '../support/wait';
 
 const outbox = new OutboxService();
 
-/**
- * The relay against a real PostgreSQL and RabbitMQ.
- * Expiration, confirms and redelivery are broker behaviour; a fake would only
- * test the fake.
- */
 describe('relay', () => {
   const amqpUrl = process.env.TEST_AMQP_URL!;
   const cipher = new OutboxCipher(randomBytes(32).toString('base64'));
@@ -178,7 +173,7 @@ describe('relay', () => {
     });
 
     const down = new Broker('amqp://virtue:virtue@127.0.0.1:1', 60_000);
-    await down.start(); // never throws
+    await down.start();
     const downMetrics = new Metrics();
     await new Relay(db, down, cipher, downMetrics).drain();
     await down.stop();
@@ -198,14 +193,13 @@ describe('relay', () => {
 
   it('a row that can never be published does not hold back the ones behind it', async () => {
     const tenant = randomUUID();
-    // A full batch of rows sealed under a key this relay does not hold, older than the good one.
     const stale = new DeliveryOutboxService(new OutboxCipher(randomBytes(32).toString('base64')), 24, new Metrics());
     for (let i = 0; i < 101; i++) {
       await db.run(tenant, (em) =>
         stale.write(em, { tenantId: tenant, type: 'PASSWORD_CHANGED', to: new EmailAddress('old@example.test'), variables: { gymName: 'x', changedAt: 'x' } }),
       );
     }
-    await relay.drain(); // every stale row fails once
+    await relay.drain();
     const good = await db.run(tenant, (em) =>
       deliveries.write(em, { tenantId: tenant, type: 'PASSWORD_CHANGED', to: new EmailAddress('new@example.test'), variables: { gymName: 'x', changedAt: 'x' } }),
     );

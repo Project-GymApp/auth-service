@@ -21,14 +21,6 @@ import { staffDeactivatedConsumer } from './consumers/staff-deactivated.consumer
 import { tenantReactivatedConsumer } from './consumers/tenant-reactivated.consumer';
 import { tenantSuspendedConsumer } from './consumers/tenant-suspended.consumer';
 
-/**
- * The broker, both outboxes' relay, and People's and Organization's notices
- * this service acts on.
- *
- * At bootstrap: connect (never throws - the service runs with the broker
- * down), register the consumers so every reconnect re-attaches them, start
- * the relay. At destroy, before the pool closes: stop the relay, then the broker.
- */
 export const CONSUMERS = Symbol('CONSUMERS');
 
 type Config = ConfigService<AppConfig, true>;

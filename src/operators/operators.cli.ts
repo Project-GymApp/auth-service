@@ -16,16 +16,6 @@ import { OperatorLinksService } from './operator-links.service';
 import { OperatorSessionsService } from './operator-sessions.service';
 import { OperatorsService } from './operators.service';
 
-/**
- * The first operator, and a lone operator's way back (015 R-1108):
- *
- *   pnpm operator:create --name "Julián Rojas" --email julian@example.com
- *   pnpm operator:restart --email julian@example.com
- *
- * Run where the service runs, with its configuration. Everything is one
- * transaction; the running service sends the email. The link is never printed:
- * whoever runs the server cannot choose an operator's password.
- */
 const USAGE = 'usage: operator:create --name "<name>" --email <address> | operator:restart --email <address>';
 
 export async function run(args: string[], env: NodeJS.ProcessEnv): Promise<string> {
@@ -56,7 +46,6 @@ export async function run(args: string[], env: NodeJS.ProcessEnv): Promise<strin
 }
 
 if (require.main === module) {
-  // A local .env, for development; variables already set always win.
   if (existsSync('.env')) process.loadEnvFile('.env');
   run(process.argv.slice(2), process.env).then(
     (done) => console.log(done),

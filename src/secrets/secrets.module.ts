@@ -6,7 +6,6 @@ import { ChangeService } from './change.service';
 import { RedemptionService } from './redemption.service';
 import { SecretController } from './secret.controller';
 
-/** Setting a secret: through an activation or recovery capability, or by the signed-in person themselves. */
 @Module({
   imports: [CredentialsModule, SessionsModule],
   controllers: [SecretController, ChangeController],

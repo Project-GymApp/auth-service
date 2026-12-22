@@ -5,17 +5,6 @@ import { Logger, errorCode } from '../../observability/logging';
 import { DependencyUnavailable } from '../../clients/errors/dependency-unavailable';
 import { ApiError } from '../errors/api-error';
 
-/**
- * The platform's problem-details shape for every response that is not a
- * success.
- *
- * Two rules carry the weight:
- * - Not found and another tenant's record are one response, `404`, built by
- *   one constructor. Never `403`, which would disclose that it exists.
- * - Nothing from the request is echoed. A framework exception's message can
- *   quote the body - a JSON parse error quotes the offending text, which may be
- *   a password - so only ApiError's own fixed text ever reaches a response.
- */
 const TYPE_BASE = 'https://virtue.app/errors/';
 
 const GENERIC: Record<number, [string, string]> = {
@@ -46,8 +35,6 @@ export class ApiErrorFilter implements ExceptionFilter {
     let extensions: Readonly<Record<string, unknown>> = {};
 
     if (exception instanceof DependencyUnavailable) {
-      // A consumed contract failed and nothing proceeded. Paths that
-      // must refuse uniformly instead (sign-in) catch it before it gets here.
       exception = ApiError.dependencyUnavailable();
     }
     if (exception instanceof ApiError) {

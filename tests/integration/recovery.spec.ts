@@ -1,9 +1,5 @@
 import { RunningService, type Gym } from '../support/service';
 
-/**
- * Recovery issues a link only to someone it should, the link
- * works once, and changing a secret needs no link at all.
- */
 describe('recovery and change', () => {
   let svc: RunningService;
 
@@ -42,7 +38,6 @@ describe('recovery and change', () => {
     expect((await svc.signIn(g, g.secret)).status).toBe(401);
     expect((await svc.refresh(before.refreshToken)).status).toBe(401);
 
-    // Recovery sends a password-changed notice.
     const changed = (await svc.pendingDeliveries(g.tenant.tenantId)).filter((d) => d.type === 'PASSWORD_CHANGED');
     expect(changed).toHaveLength(1);
   });
@@ -101,7 +96,7 @@ describe('recovery and change', () => {
 
     expect((await svc.refresh(elsewhere.refreshToken)).status).toBe(401);
     expect((await svc.refresh(here.refreshToken)).status).toBe(401);
-    expect((await svc.refresh(fresh.refreshToken)).status).toBe(200); // still signed in here
+    expect((await svc.refresh(fresh.refreshToken)).status).toBe(200);
     expect((await svc.signIn(g, 'changed without a link')).status).toBe(200);
     expect((await svc.signIn(g, g.secret)).status).toBe(401);
 

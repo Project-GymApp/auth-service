@@ -4,12 +4,6 @@ import { SecretsHarness } from '../secrets/harness';
 import { RunningService } from '../support/service';
 import { waitFor } from '../support/wait';
 
-/**
- * Every notice this
- * service publishes, of all six types, carries identifiers and closed-set
- * values only - exactly the payload the contract lists, and no secret, token,
- * capability, address, name or other personal data.
- */
 const PAYLOAD_KEYS: Record<string, string[]> = {
   'auth.role.changed': ['change', 'roleId', 'roleName'],
   'auth.staffPermissions.changed': ['staffId'],
@@ -35,25 +29,24 @@ describe('contract: published notices carry no personal data', () => {
     await ch.bindQueue(q.queue, 'auth', 'auth.#');
     await ch.consume(q.queue, (m) => m && notices.push(m), { noAck: true });
 
-    // Every event type, from the flows that produce it.
-    const g = await svc.activatedOwner('owner secret for notices'); // credential.created, secret.changed
+    const g = await svc.activatedOwner('owner secret for notices');
     const session = await svc.session(g, g.secret);
     h.watch(g.owner.email, g.secret, session.refreshToken, session.accessToken);
     const displayName = `Ana Notices ${randomUUID().slice(0, 6)}`;
     h.watch(displayName);
-    await svc.provisionOwner(g, displayName); // the display name goes in, must not come out
+    await svc.provisionOwner(g, displayName);
     h.watch(await svc.latestCapability(g.tenant.tenantId));
 
     const token = session.accessToken;
     const role = (await (await svc.authed(token, '/api/v1/roles', { method: 'POST', body: { name: 'Recepción', permissions: ['clients.read'] } })).json()) as {
       roleId: string;
-    }; // role.changed
+    };
     const employee = await svc.employee(g);
     h.watch(employee.owner.email, employee.secret);
-    await svc.authed(token, `/api/v1/staff/${employee.owner.staffId}/roles/${role.roleId}`, { method: 'PUT' }); // staffPermissions.changed
+    await svc.authed(token, `/api/v1/staff/${employee.owner.staffId}/roles/${role.roleId}`, { method: 'PUT' });
     const empSession = await svc.session(employee, employee.secret);
     h.watch(empSession.refreshToken);
-    await svc.revoke(empSession.refreshToken); // session.revoked
+    await svc.revoke(empSession.refreshToken);
 
     const body = {
       eventId: randomUUID(),
@@ -65,7 +58,7 @@ describe('contract: published notices carry no personal data', () => {
       actorStaffId: null,
       payload: { staffId: employee.owner.staffId },
     };
-    ch.publish('virtue.people', body.eventType, Buffer.from(JSON.stringify(body))); // credential.destroyed
+    ch.publish('virtue.people', body.eventType, Buffer.from(JSON.stringify(body)));
 
     const types = () => new Set(notices.map((m) => m.fields.routingKey));
     await waitFor(async () => {

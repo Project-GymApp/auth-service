@@ -1,6 +1,5 @@
 import { Column, Entity, PrimaryColumn } from 'typeorm';
 
-/** `permissions` (migration 002): the catalog, shared by every tenant; `code` starts with `module.`. */
 @Entity('permissions')
 export class Permission {
   @PrimaryColumn('uuid', { default: () => 'gen_random_uuid()' }) id!: string;

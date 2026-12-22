@@ -3,18 +3,6 @@ import { Counter, Registry } from 'prom-client';
 import type { DeliveryOutcome } from './interfaces/delivery-outcome.interface';
 import type { Flow } from './interfaces/flow.interface';
 
-/**
- * Aggregate metrics.
- *
- * Every series carries a `tenant` label - hundreds of gyms is low cardinality
- * - set to `unresolved` when no tenant was established: an unknown short code,
- * an unparseable refresh token. No label ever carries an identifier, address,
- * user, staff member or token value; outcome classes are a closed set.
- *
- * Delivery: only what this service can see - written, published, failed to
- * publish, expired unpublished. Whether a message reached an inbox is
- * Notification's to observe.
- */
 export const UNRESOLVED = 'unresolved';
 
 
@@ -61,7 +49,6 @@ export class Metrics {
     this.outcomes.inc({ tenant: tenant ?? UNRESOLVED, flow, outcome });
   }
 
-  /** Without a tenant, an operator's account: a gym's credential always has one. */
   lockout(tenant?: string): void {
     this.lockouts.inc({ tenant: tenant ?? UNRESOLVED });
   }

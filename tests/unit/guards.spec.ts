@@ -18,9 +18,6 @@ import type { OperatorClaims } from '../../src/crypto/interfaces/operator-claims
 import { OperatorTokens } from '../../src/crypto/operator-token.service';
 import { SignJWT } from 'jose';
 
-/**
- * The guards through a real Nest pipeline. Every later endpoint relies on them.
- */
 const pem = () =>
   generateKeyPairSync('rsa', { modulusLength: 3072 }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
 const CREDENTIAL = 'operator-credential-for-tests-0123456789';
@@ -145,7 +142,6 @@ describe('guards', () => {
     const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
     const valid = async () => (await operatorTokens.issue({ operatorId, sessionId }, inAnHour())).token;
 
-    /** A token right in every way but what `change` alters. */
     const altered = (change: { typ?: string; aud?: string; expiresAt?: number; claims?: Record<string, unknown> }) => {
       const now = Math.floor(Date.now() / 1000);
       return new SignJWT({ sid: sessionId, token_use: 'operator', ...change.claims })

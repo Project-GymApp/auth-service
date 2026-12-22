@@ -10,7 +10,6 @@ import type { RenewedSession } from './interfaces/renewed-session.interface';
 import type { SessionResponse } from './interfaces/session-response.interface';
 import { toSessionResponse } from './session-response';
 
-/** The console's entrance: where an operator's session starts, continues and ends. No session required. */
 @Controller('operator/v1/session')
 export class EntranceController {
   constructor(private readonly entrance: EntranceService) {}

@@ -3,14 +3,6 @@ import { type JWTPayload, SignJWT, decodeJwt, decodeProtectedHeader, jwtVerify }
 import { expectConforms } from '../support/openapi';
 import { RunningService, TOKEN_ENDPOINT_URL, testClient } from '../support/service';
 
-/**
- * Service credentials against this service.
- *
- * The token endpoint issues exactly what the grants table gives a caller and
- * refuses everything else; a service token and a session never stand in for
- * each other; and this service's own calls to People and Organization carry a
- * token - which the stubs require, so every other suite proves it too.
- */
 const PATH = '/internal/v1/oauth/token';
 const ASSERTION_TYPE = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer';
 
@@ -172,7 +164,6 @@ describe('contract: service tokens (001 C21)', () => {
         const mine = calls.filter((c) => c.service === service);
         expect(mine.length).toBeGreaterThan(1);
         const bearers = new Set(mine.map((c) => /^Bearer (.+)$/.exec(String(c.headers.authorization))?.[1]));
-        // One token, reused - minted in-process, not once per call.
         expect(bearers.size).toBe(1);
         const [token] = [...bearers] as string[];
         expect(decodeProtectedHeader(token).typ).toBe('svc+jwt');
@@ -186,7 +177,7 @@ describe('contract: service tokens (001 C21)', () => {
     it('a provider refusing the token fails the call closed, as a provider that is down would', async () => {
       const g = await svc.activatedOwner();
       const keys = svc.stubs.publicKey;
-      svc.stubs.publicKey = () => undefined; // People and Organization now recognise no key
+      svc.stubs.publicKey = () => undefined;
       try {
         expect((await svc.signIn(g, g.secret)).status).toBe(401);
       } finally {

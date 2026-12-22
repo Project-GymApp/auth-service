@@ -68,7 +68,6 @@ describe('roles and grants', () => {
   it('AS-5: a job title never grants a permission', async () => {
     const r = await svc.employee(gym);
     const first = await svc.session(r, r.secret);
-    // People reports a manager's title on every answer; nothing here reads it.
     svc.stubs.override = (service, path) =>
       service === 'people' && path.endsWith('/active')
         ? [200, { staffId: r.owner.staffId, userId: r.owner.userId, active: true, positionName: 'Gerente' }]
@@ -96,7 +95,6 @@ describe('roles and grants', () => {
     session = await svc.session(r, r.secret);
     expect((await svc.w.tokens.verify(session.accessToken)).perms).toEqual(['tenant.read']);
 
-    // Unassigning records when; the row stays.
     await call('DELETE', `/api/v1/staff/${r.owner.staffId}/roles/${role.roleId}`);
     const after = await svc.owner.query('SELECT removed_at FROM staff_roles WHERE role_id = $1', [role.roleId]);
     expect(after.rows).toHaveLength(1);

@@ -1,12 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { RunningService, type Gym } from '../support/service';
 
-/**
- * 013 US6 (FR-006, FR-012): the gym's owner, made a client of their own gym,
- * keeps one password, is told of the new profile with no link, and chooses at
- * every sign-in. Each session is one profile for its whole life: renewal never
- * turns one into the other.
- */
 describe('profile choice (013 US6)', () => {
   let svc: RunningService;
   let owner: Gym & { secret: string };
@@ -49,7 +43,6 @@ describe('profile choice (013 US6)', () => {
           undefined,
         ]);
       }
-      // The renewed client session is still refused on staff routes; the staff one still reads them.
       expect((await svc.authed(pair.accessToken, '/api/v1/permissions')).status).toBe(profile === 'STAFF' ? 200 : 401);
     }
   });

@@ -1,8 +1,3 @@
-// A stand-in for every other Virtue service (US3, SC-016): a separate process
-// that knows nothing but the JWKS URL. It reads one token per line on stdin
-// and answers one JSON line on stdout. It never calls Auth to authorize -
-// only to fetch public keys, which it then caches - so once warmed it keeps
-// verifying with Auth stopped.
 import { createInterface } from 'node:readline';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 

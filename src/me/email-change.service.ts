@@ -15,19 +15,10 @@ import { findLiveCapability, issueCapability, retireUsed } from '../secrets/capa
 import { revokeAllOf } from '../sessions/sessions.service';
 import { Credential } from '../sign-in/entities/credential.entity';
 
-/** Used, expired, superseded, or the address taken: one answer for all (R-911). */
 function linkNotUsable(): ApiError {
   return new ApiError(410, 'link-not-usable', 'This link can no longer be used');
 }
 
-/**
- * Email change (013 R-911). Asking issues an EMAIL_CHANGE capability whose row
- * holds the new address sealed under the outbox key, sends the link to the new
- * address and a notice without link to the old one, and answers the same
- * whatever the address (FR-027). Following the link asks People to set it
- * (C36); then every session of the person ends. The old address signs in
- * until then; the new one after, since sign-in resolves the address in People.
- */
 @Injectable()
 export class EmailChangeService {
   private readonly ttlMs: number;
@@ -51,7 +42,6 @@ export class EmailChangeService {
     if (!gym) throw new DependencyUnavailable('organization');
 
     await this.db.run(tenantId, async (em) => {
-      // Access withdrawn while this access token still lives: nothing to change.
       const held = await em.findOneBy(Credential, { clientId });
       if (!held) return;
       const { capability, expiresAt } = await issueCapability(em, tenantId, held.id, 'EMAIL_CHANGE', this.ttlMs, (rowId) =>
@@ -79,12 +69,10 @@ export class EmailChangeService {
     if (!live || live.occasion !== 'EMAIL_CHANGE' || !live.clientId || !live.pendingEmail) throw linkNotUsable();
     const email = new EmailAddress(this.cipher.openBytes(live.pendingEmail, live.id));
 
-    // People first, outside the transaction: a taken address is refused without naming who holds it.
     if (!(await this.people.setClientEmail(t, live.clientId, email))) throw linkNotUsable();
 
     await this.db.run(t, async (em) => {
       if (!(await retireUsed(em, live.id))) throw linkNotUsable();
-      // Audit has the change from People (actor CLIENT); the sessions just end.
       await revokeAllOf(em, live, 'EMAIL_CHANGED');
     });
   }

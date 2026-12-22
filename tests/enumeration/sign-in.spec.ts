@@ -1,18 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { RunningService, type Gym } from '../support/service';
 
-/**
- * Every sign-in
- * refusal class answers the same status and body, and costs the same time -
- * so neither the answer nor a stopwatch tells a caller why it failed, which
- * would be a fact about a person.
- *
- * Bodies are compared with the per-request correlation id removed; it is
- * present, and random, in every one of them.
- *
- * The lockout threshold is raised for this suite so the wrong-password class
- * can be sampled fifty times without becoming the locked class.
- */
 const ROUNDS = 50;
 const TOLERANCE = 0.2;
 
@@ -84,8 +72,7 @@ describe('enumeration: sign-in', () => {
 
   it(`every class's median time is within ${TOLERANCE * 100}% of the wrong-password median`, async () => {
     const samples = new Map<string, number[]>(classes.map(([name]) => [name, []]));
-    for (const [, attempt] of classes) await attempt(); // warm every path once
-    // Round-robin, so drift in the machine's load falls on every class alike.
+    for (const [, attempt] of classes) await attempt();
     for (let round = 0; round < ROUNDS; round++) {
       for (const [name, attempt] of classes) {
         const start = process.hrtime.bigint();

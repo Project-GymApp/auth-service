@@ -6,11 +6,6 @@ import { toTokenResponse } from '../sessions/token-response';
 import { SignInDto } from './dto/sign-in.dto';
 import { SignInService } from './sign-in.service';
 
-/**
- * Sign-in. No session
- * required - it precedes one. Every value is wrapped in its
- * redacting type the moment it is validated.
- */
 @Controller('api/v1/auth')
 export class SignInController {
   constructor(private readonly signIn: SignInService) {}

@@ -1,11 +1,6 @@
 import { RunningService, type Gym } from '../support/service';
 import { expectConforms } from '../support/openapi';
 
-/**
- * POST /api/v1/auth/recovery against openapi/auth.yaml: 202 with an empty
- * body, whoever is named. The enumeration suite compares the cases;
- * this pins the shape.
- */
 const PATH = '/api/v1/auth/recovery';
 
 describe('contract: recovery', () => {

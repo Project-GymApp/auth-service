@@ -15,7 +15,6 @@ import type { OperatorView } from './interfaces/operator-view.interface';
 import { OperatorLinksService } from './operator-links.service';
 import { OperatorSessionsService } from './operator-sessions.service';
 
-/** Every change of who is an operator takes this lock, so two at once are ordered. */
 const LOCK = 15_001;
 
 export function operatorExists(): ApiError {
@@ -24,14 +23,6 @@ export function operatorExists(): ApiError {
 
 const author = (operatorId: string | null): OperatorAuthor => (operatorId ? { type: 'OPERATOR', id: operatorId } : { type: 'SERVER' });
 
-/**
- * Who is an operator (015 R-1107, R-1108). Whoever creates or restarts one
- * never learns the link: it goes to that person's email, and only they set
- * their password and phone. `actor` is null when it is done from the server.
- *
- * Whoever acts is checked again under the lock and is never the one affected,
- * so at least one active operator always remains without counting them.
- */
 @Injectable()
 export class OperatorsService {
   constructor(
@@ -40,7 +31,6 @@ export class OperatorsService {
     private readonly sessions: OperatorSessionsService,
   ) {}
 
-  /** Everyone, deactivated included, by name. */
   list(actor: OperatorClaims): Promise<OperatorView[]> {
     return this.db.system(async (em) => {
       await this.stillActive(em, actor);
@@ -73,7 +63,6 @@ export class OperatorsService {
     });
   }
 
-  /** Forgets password and phone, ends every session and sends a new invitation. Also brings back a deactivated operator. */
   restart(which: { id: string } | { emailKey: string }, actor: OperatorClaims | null): Promise<OperatorView> {
     return this.exclusively(actor, async (em) => {
       const operator = await this.shutOut(em, await this.find(em, which), 'INVITED', actor);
@@ -82,7 +71,6 @@ export class OperatorsService {
     });
   }
 
-  /** Out at once: what they did keeps their name, and only a restart brings them back. */
   deactivate(operatorId: string, actor: OperatorClaims): Promise<OperatorView> {
     return this.exclusively(actor, async (em) => {
       const operator = await this.find(em, { id: operatorId });

@@ -7,7 +7,6 @@ import type { OperatorDetail } from './interfaces/operator-detail.interface';
 import type { OperatorView } from './interfaces/operator-view.interface';
 import { OperatorsService } from './operators.service';
 
-/** Operators looking after who is one (015 FR-022). Never deleted, and never oneself. */
 @Controller('operator/v1/operators')
 @UseGuards(OperatorSessionGuard)
 export class OperatorsController {

@@ -3,7 +3,6 @@ import { RunningService } from '../support/service';
 import { AccessService } from '../../src/operators/access.service';
 import { OperatorsService } from '../../src/operators/operators.service';
 
-/** The links emailed to operators, and changing a password (015 US4, FR-017, FR-018, FR-020, R-1106). */
 describe('integration: an operator\'s own access', () => {
   let svc: RunningService;
   beforeAll(async () => (svc = await RunningService.start()));
@@ -38,7 +37,6 @@ describe('integration: an operator\'s own access', () => {
       expect((await callConsole(svc, '/me', { headers: bearer(s) })).status).toBe(200);
       expect((await set(o.link, o.password, codeOf(o.key))).status).toBe(410);
       expect((await callConsole(svc, '/access/enrolment', { body: { link: o.link } })).status).toBe(410);
-      // The code that proved the phone does not enter as well.
       expect((await callConsole(svc, '/session', { body: { email: o.email, password: o.password, code: codeOf(o.key) } })).status).toBe(401);
     });
 

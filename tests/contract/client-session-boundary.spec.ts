@@ -3,12 +3,6 @@ import { Secret } from '../../src/common/sensitive/secret';
 import { RunningService, type Gym } from '../support/service';
 import { servedRoutes } from '../support/routes';
 
-/**
- * 013 R-902: a client session is refused with 401 - as if unauthenticated -
- * on every route that takes a staff session, the permission catalogue
- * included. Password change takes either session (US4). Checked against the served routes, so a staff
- * route added later is covered without editing this file.
- */
 describe('contract: client sessions stop at the staff boundary (013 R-902)', () => {
   let svc: RunningService;
   let owner: Gym & { secret: string };

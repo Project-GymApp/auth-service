@@ -3,13 +3,6 @@ import type { AddressInfo } from 'node:net';
 import { randomUUID } from 'node:crypto';
 import { type JWTPayload, jwtVerify, type KeyLike } from 'jose';
 
-/**
- * Stub People and Organization servers built from their published contracts.
- *
- * Each side can be told to answer, refuse (503) or hang past the caller's
- * timeout. Every request is recorded - path, headers and body - so the
- * contract tests can pin what Auth sends and the secrets suite can search it.
- */
 export type Mode = 'answer' | 'refuse' | 'hang';
 
 export interface StubTenant {
@@ -22,13 +15,11 @@ export interface StubTenant {
 
 export interface StubPerson {
   tenantId: string;
-  /** Null: a client registered without an address (013). */
   email: string;
   userId: string;
   staffId: string | null;
   staffStatus: string | null;
   active: boolean;
-  /** 013: the client profile, if any. */
   clientId: string | null;
   clientStatus: string | null;
   displayName: string;
@@ -47,15 +38,7 @@ export class Stubs {
   readonly persons: StubPerson[] = [];
   readonly requests: Recorded[] = [];
   readonly mode: Record<'people' | 'organization', Mode> = { people: 'answer', organization: 'answer' };
-  /** Answers in place of the contract, for a provider misbehaving in a specific way. */
   override?: (service: 'people' | 'organization', path: string) => [number, unknown] | undefined;
-  /**
-   * When set, both stubs verify the caller as the platform requires of every
-   * internal contract: a service token signed by a key this resolves, for
-   * their own audience, carrying the contract's scope. 401 otherwise, 403
-   * without the scope. Unset, they accept any caller - for tests that build
-   * a client without credentials.
-   */
   publicKey?: (kid: string) => KeyLike | undefined;
 
   private servers: Server[] = [];
@@ -99,7 +82,6 @@ export class Stubs {
     return p;
   }
 
-  /** A client-only person (013). `email: ''` stands for a client registered without one. */
   addClient(tenantId: string, over: Partial<StubPerson> = {}): StubPerson {
     return this.addStaff(tenantId, {
       email: `client-${randomUUID().slice(0, 8)}@example.test`,
@@ -132,7 +114,7 @@ export class Stubs {
       req.on('data', (c) => (body += c));
       req.on('end', () => {
         this.requests.push({ service, method: req.method ?? '', path: req.url ?? '', headers: req.headers, body });
-        if (this.mode[service] === 'hang') return; // never answers; the caller's timeout fires
+        if (this.mode[service] === 'hang') return;
         if (this.mode[service] === 'refuse') return send(res, 503, { title: 'unavailable' });
         void this.authorized(service, req).then((refusal) => {
           if (refusal) return send(res, refusal, { title: refusal === 401 ? 'unauthorized' : 'forbidden' });
@@ -147,7 +129,6 @@ export class Stubs {
     );
   }
 
-  /** The service-token verification steps; the refusing status, or undefined to proceed. */
   private async authorized(service: 'people' | 'organization', req: IncomingMessage): Promise<number | undefined> {
     if (!this.publicKey) return undefined;
     const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1];
@@ -174,7 +155,6 @@ export class Stubs {
   private people(req: IncomingMessage, body: string): [number, unknown] {
     const url = req.url ?? '';
     if (req.method === 'POST' && url === '/internal/v1/people/resolve-login') {
-      // Always 200.
       const { tenantId, email } = JSON.parse(body || '{}') as { tenantId?: string; email?: string };
       const p = this.persons.find((x) => x.tenantId === tenantId && x.email && x.email.toLowerCase() === email?.toLowerCase());
       return [
@@ -194,7 +174,6 @@ export class Stubs {
         : [404, { title: 'not found' }];
     }
     if (req.method === 'PUT' && clientEmail) {
-      // C36: another person in the gym holding the address is 409.
       const tenantId = req.headers['x-virtue-tenant-id'];
       if (typeof tenantId !== 'string') return [400, { title: 'tenant header missing' }];
       const { email } = JSON.parse(body || '{}') as { email?: string };
@@ -208,7 +187,6 @@ export class Stubs {
     }
     const active = /^\/internal\/v1\/staff\/([^/]+)\/active$/.exec(url);
     if (req.method === 'GET' && active) {
-      // Tenant header required; 404 for unknown or another tenant's.
       const tenantId = req.headers['x-virtue-tenant-id'];
       if (typeof tenantId !== 'string') return [400, { title: 'tenant header missing' }];
       const p = this.persons.find((x) => x.tenantId === tenantId && x.staffId === active[1]);
@@ -242,7 +220,6 @@ function send(res: ServerResponse, status: number, payload: unknown): void {
   res.end(JSON.stringify(payload));
 }
 
-/** The scope each stubbed contract requires. */
 function scopeOf(service: 'people' | 'organization', url: string, method?: string): string {
   if (service === 'people') {
     if (url.endsWith('/resolve-login')) return 'people:resolve-login';

@@ -1,20 +1,9 @@
 import { RunningService, type Gym } from '../support/service';
 
-/**
- * Every recovery request
- * answers alike - registered or not, a client, a former employee, an unknown
- * gym, a rate-limited repeat, People or Organization or the broker down - in
- * status, headers, body and time. The answer is sent before any work starts,
- * so there is nothing for the work to leak into.
- *
- * Responses here are a few milliseconds, where 20% is below scheduler jitter,
- * so the time bound is 20% or 5 ms, whichever is larger.
- */
 const ROUNDS = 30;
 const TOLERANCE = 0.2;
 const FLOOR_MS = 5;
 
-/** The response, and how long the request alone took - set-up and drain excluded. */
 type Attempt = () => Promise<{ res: Response; ms: number }>;
 
 describe('enumeration: recovery', () => {
@@ -24,7 +13,6 @@ describe('enumeration: recovery', () => {
   let quiet: Gym[];
 
   beforeAll(async () => {
-    // Per-origin limit lifted: every request here comes from one address.
     svc = await RunningService.start({ RECOVERY_PER_ORIGIN_PER_HOUR: '100000' });
 
     const registered = await svc.activatedOwner();
@@ -77,7 +65,6 @@ describe('enumeration: recovery', () => {
 
   afterAll(() => svc.close());
 
-  /** Everything a caller can see, but the date. */
   async function visible(res: Response): Promise<string> {
     const headers = [...res.headers.entries()].filter(([k]) => !['date', 'traceparent'].includes(k)).sort();
     return JSON.stringify({ status: res.status, headers, body: await res.text() });

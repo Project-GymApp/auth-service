@@ -9,7 +9,6 @@ import { AssignmentsService } from './assignments.service';
 import { AuthorizationController } from './authorization.controller';
 import { AuthorizationService } from './authorization.service';
 
-/** An employee's access, roles and direct grants, and why they hold what they hold. */
 @Module({
   imports: [CredentialsModule, PermissionsModule, RolesModule],
   controllers: [AccessController, AssignmentsController, AuthorizationController],

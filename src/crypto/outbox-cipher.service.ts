@@ -1,14 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import type { Sealed } from './interfaces/sealed.interface';
 
-/**
- * Encrypts delivery requests at rest.
- *
- * AES-256-GCM, a fresh 12-byte IV per row, under AUTH_OUTBOX_KEY - which is
- * configuration, never in the database. A deleted tuple survives in WAL and
- * backups; ciphertext there is inert without the key. The row id is bound as
- * associated data, so a ciphertext copied onto another row fails to decrypt.
- */
 export class OutboxCipher {
   private readonly key: Buffer;
 
@@ -25,7 +17,6 @@ export class OutboxCipher {
     return { ciphertext, iv, authTag: cipher.getAuthTag() };
   }
 
-  /** One column's worth (013 `pending_email`): IV, tag and ciphertext together. */
   sealToBytes(plaintext: string, rowId: string): Buffer {
     const { iv, authTag, ciphertext } = this.seal(plaintext, rowId);
     return Buffer.concat([iv, authTag, ciphertext]);
@@ -35,7 +26,6 @@ export class OutboxCipher {
     return this.open({ iv: packed.subarray(0, 12), authTag: packed.subarray(12, 28), ciphertext: packed.subarray(28) }, rowId);
   }
 
-  /** Throws on any tampering - a wrong key, IV, tag, row id or ciphertext. */
   open(sealed: Sealed, rowId: string): string {
     const decipher = createDecipheriv('aes-256-gcm', this.key, sealed.iv);
     decipher.setAAD(Buffer.from(rowId));

@@ -5,10 +5,6 @@ import { EmailAddress } from '../common/sensitive/email-address';
 import { AccessService } from './access.service';
 import { GiveAccessDto } from './dto/give-access.dto';
 
-/**
- * POST /api/v1/staff/{staffId}/access. Repeating it is how the email is sent
- * again; it never creates a second credential.
- */
 @Controller('api/v1/staff')
 export class AccessController {
   constructor(private readonly access: AccessService) {}

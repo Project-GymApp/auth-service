@@ -2,15 +2,6 @@ import { Controller, Get, Post, type Type } from '@nestjs/common';
 import { API_CONTROLLERS, OPERATOR_CONTROLLERS } from '../../src/app';
 import { doc, documented, servedRoutes } from '../support/routes';
 
-/**
- * T043. openapi/auth.yaml is the published contract;
- * every provider contract test is written against it.
- *
- * Every route the application serves must be in the document with the same
- * method, and on the right listener. Routes the document lists but nobody has
- * built yet are tolerated, so this passes as user stories land and fails the
- * moment code and contract drift.
- */
 const METHODS = ['get', 'put', 'post', 'delete', 'patch'];
 
 function undocumented(controllers: Type[]): string[] {
@@ -93,7 +84,6 @@ describe('contract: OpenAPI conformance', () => {
     expect(servedRoutes(OPERATOR_CONTROLLERS).filter((r) => !r.includes(' /operator/v1/'))).toEqual([]);
   });
 
-  // The control: without it, a checker that found no routes at all would pass.
   it('detects an undocumented route and a wrong method', () => {
     @Controller('api/v1/roles')
     class Drifted {

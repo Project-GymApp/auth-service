@@ -3,7 +3,6 @@ import { run } from '../../src/operators/operators.cli';
 import { activeOperator, callConsole, enter, lastLink, operatorMail, renew } from '../support/operators';
 import { RunningService } from '../support/service';
 
-/** The first operator, and a lone operator's way back, from the server only (015 FR-021, R-1108). */
 describe('integration: the operators\' commands', () => {
   let svc: RunningService;
   beforeAll(async () => (svc = await RunningService.start()));

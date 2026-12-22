@@ -1,18 +1,6 @@
 import type { Channel } from 'amqplib';
 import type { ConsumedQueue } from './interfaces/consumed-queue.interface';
 
-/**
- * Broker topology.
- *
- * - `auth`: this service's notices, topic, routing key = eventType.
- * - `notification`: Notification's exchange; delivery requests go to `message.send`.
- * - One durable queue per consumed event, bound to its producer's exchange,
- *   each with its own dead-letter queue. A message with no resolvable tenant
- *   goes there - never defaulted.
- *
- * Asserting another service's exchange with the same arguments it declares
- * is idempotent, and lets this service start before its producers have.
- */
 export const AUTH_EXCHANGE = 'auth';
 export const NOTIFICATION_EXCHANGE = 'notification';
 export const SEND_ROUTING_KEY = 'message.send';

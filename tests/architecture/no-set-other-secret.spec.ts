@@ -3,18 +3,9 @@ import { join, relative, sep } from 'node:path';
 import { API_CONTROLLERS, OPERATOR_CONTROLLERS } from '../../src/app';
 import { doc, documented, servedRoutes } from '../support/routes';
 
-/**
- * No operation, through any interface, lets anyone
- * set another person's secret - not the operator, not the owner-level role.
- * Two paths set a gym person's secret, and two an operator's (015), and each acts on
- * exactly one person it does not
- * choose from the request: the capability's own holder, or the session's own
- * subject.
- */
 const SRC = join(__dirname, '..', '..', 'src');
 const SECRET_FIELDS = ['secret', 'password', 'newSecret', 'currentSecret', 'currentPassword', 'newPassword'];
 
-/** The only operations that accept a secret, and whose secret each sets. */
 const ALLOWED: Record<string, string> = {
   'post /api/v1/auth/sign-in': 'none - it only verifies',
   'post /api/v1/auth/secret': "the capability holder's",
@@ -72,7 +63,6 @@ describe('architecture: nobody sets another person\'s secret', () => {
   it('each writer picks the credential from the capability or the session - never from the request', () => {
     const read = (f: string) => readFileSync(join(SRC, f), 'utf8');
     expect(read('secrets/redemption.service.ts')).toMatch(/em\.update\(\s*Credential,\s*\{ id: live\.credentialId \},\s*\{\s*passwordHash: hash/);
-    // The session's own profile - staff or, since 013, client - and nothing from the request.
     expect(read('secrets/change.service.ts')).toMatch(/const staffId = 'staffId' in session \? session\.staffId : null;/);
     expect(read('secrets/change.service.ts')).toMatch(/const profile = staffId \? \{ staffId \} : \{ clientId: \(session as \{ clientId: string \}\)\.clientId \};/);
     expect(read('secrets/change.service.ts')).toMatch(/where: \{ \.\.\.profile, userId: session\.userId \}/);

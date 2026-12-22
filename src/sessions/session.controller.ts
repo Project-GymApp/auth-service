@@ -5,10 +5,6 @@ import type { TokenResponse } from './interfaces/token-response.interface';
 import { SessionsService } from './sessions.service';
 import { toTokenResponse } from './token-response';
 
-/**
- * Renewal and sign-out. No session required - the refresh token is the authority.
- * Every value is wrapped in its redacting type the moment it is validated.
- */
 @Controller('api/v1/auth')
 export class SessionController {
   constructor(private readonly sessions: SessionsService) {}

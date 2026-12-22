@@ -16,21 +16,6 @@ import type { TokenPair } from '../sessions/interfaces/token-pair.interface';
 import { CredentialsService } from '../sign-in/credentials.service';
 import { LockoutService } from '../sign-in/lockout.service';
 
-/**
- * Self-service change.
- *
- * The caller proves they know the current secret; failures count toward the
- * same lockout as sign-in, so a stolen session cannot be used to guess it.
- * The address they give must resolve through People to the session's own person:
- * it is where the password-changed notice goes, and this service stores none.
- *
- * Then one transaction: the new hash, every refresh token of the caller
- * revoked, a fresh pair issued - so they stay signed in here and everywhere
- * else stops renewing - and the notices plus PASSWORD_CHANGED.
- *
- * It acts only on the session's own subject. No operation sets anyone else's
- * secret.
- */
 interface ChangeRequest {
   readonly currentSecret: Secret;
   readonly newSecret: Secret;
@@ -82,10 +67,8 @@ export class ChangeService {
 
     const hash = await this.password.hash(req.newSecret);
     return this.db.run(t, async (em) => {
-      // A secret set ends the run of failures and any lock with it.
       await em.update(Credential, { id: credential.id }, { passwordHash: hash, passwordChangedAt: () => 'now()', failedAttempts: 0, lockedUntil: null, updatedAt: () => 'now()' });
       const revoked = await revokeAllOf(em, credential, 'SECRET_SET');
-      // Audit keeps the staff trail; a client's own password is theirs (013).
       if (staffId && revoked.some((r) => r.live)) {
         await this.outbox.notice(em, {
           tenantId: t,
@@ -108,7 +91,6 @@ export class ChangeService {
         to: req.email,
         variables: { gymName: gym.name, changedAt: new Date().toISOString() },
       });
-      // The caller stays signed in here; every other session stops renewing.
       return this.sessions.issue(em, session);
     });
   }

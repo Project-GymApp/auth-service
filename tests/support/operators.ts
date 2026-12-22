@@ -3,18 +3,15 @@ import type { DeliveryPayload } from '../../src/messaging/interfaces/delivery-pa
 import { OperatorsService } from '../../src/operators/operators.service';
 import { type RunningService, urlOf } from './service';
 
-/** The console's side of the operator port (015): no static credential, and each call from a source of its own. */
 export interface TestOperator {
   id: string;
   name: string;
   email: string;
-  /** Base32, as the set-up page shows it. */
   key: string;
   password: string;
 }
 
 let source = 0;
-/** An address nobody else in this run uses, so one test's attempts never spend another's limit. */
 export const someSource = () => `10.${(source >> 16) & 255}.${(source >> 8) & 255}.${source++ & 255}`;
 
 export function callConsole(svc: RunningService, path: string, init: { method?: string; body?: unknown; headers?: Record<string, string>; from?: string } = {}): Promise<Response> {
@@ -25,7 +22,6 @@ export function callConsole(svc: RunningService, path: string, init: { method?: 
   });
 }
 
-/** What an authenticator application computes. Written apart from the service's own, so each checks the other. */
 export function codeOf(base32Key: string, at = Date.now()): string {
   const bits = [...base32Key].map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0')).join('');
   const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((b) => parseInt(b, 2)));
@@ -36,7 +32,6 @@ export function codeOf(base32Key: string, at = Date.now()): string {
   return (((mac[at4] & 127) * 2 ** 24 + mac[at4 + 1] * 2 ** 16 + mac[at4 + 2] * 2 ** 8 + mac[at4 + 3]) % 1e6).toString().padStart(6, '0');
 }
 
-/** Requests waiting for this address and no gym. Another run's rows, sealed under another key, are skipped. */
 export async function operatorMail(svc: RunningService, email: string): Promise<DeliveryPayload[]> {
   const { rows } = await svc.owner.query('SELECT id, ciphertext, iv, auth_tag FROM delivery_outbox WHERE tenant_id IS NULL ORDER BY occurred_at');
   return rows.flatMap((r) => {
@@ -71,7 +66,6 @@ export async function activeOperator(svc: RunningService): Promise<TestOperator>
   return o;
 }
 
-/** Forgets the last code used, so a test enters again without waiting 30 seconds. */
 export async function freshCode(svc: RunningService, o: TestOperator): Promise<string> {
   await svc.owner.query('UPDATE operators SET totp_last_step = NULL WHERE id = $1', [o.id]);
   return codeOf(o.key);

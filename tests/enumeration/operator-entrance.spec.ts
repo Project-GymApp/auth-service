@@ -2,10 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { activeOperator, callConsole, codeOf, freshCode, invited, type TestOperator } from '../support/operators';
 import { RunningService } from '../support/service';
 
-/**
- * 015 SC-006: nothing in an entrance refusal - body, headers or time - tells
- * why. Every class is one 401 after one hash and the same floor.
- */
 const ROUNDS = 20;
 const TOLERANCE = 0.2;
 
@@ -14,14 +10,12 @@ describe('enumeration: the console\'s entrance', () => {
   let classes: Array<[string, () => Promise<Response>]>;
 
   beforeAll(async () => {
-    // Raised so the wrong-password class can be sampled without becoming the locked one.
     svc = await RunningService.start({ LOCKOUT_THRESHOLD: '100000' });
     const live = await activeOperator(svc);
     const locked = await activeOperator(svc);
     await freshCode(svc, locked);
     await svc.owner.query("UPDATE operators SET locked_until = now() + interval '1 hour' WHERE id = $1", [locked.id]);
     const used = await activeOperator(svc);
-    // Every code this suite can send was already used.
     await svc.owner.query('UPDATE operators SET totp_last_step = $2 WHERE id = $1', [used.id, Math.floor(Date.now() / 30_000) + 100]);
     const waiting = await invited(svc);
     const gone = await activeOperator(svc);

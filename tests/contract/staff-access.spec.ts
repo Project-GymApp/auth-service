@@ -2,10 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { RunningService, type Gym } from '../support/service';
 import { expectConforms } from '../support/openapi';
 
-/**
- * Giving an employee access - POST /api/v1/staff/{staffId}/access against openapi/auth.yaml,
- * and the access state C12 reports (012 Q1).
- */
 const PATH = '/api/v1/staff/{staffId}/access';
 const VIEW = '/api/v1/staff/{staffId}/authorization';
 

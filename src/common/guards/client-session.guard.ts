@@ -5,12 +5,6 @@ import { setContextTenant } from '../../observability/correlation';
 import { ApiError } from '../errors/api-error';
 import type { ClientSession } from '../interfaces/client-session.interface';
 
-/**
- * Client sessions (013 R-903). The client comes from the verified token's
- * `client` claim and nowhere else; a token naming `staff` or carrying `perms`
- * is refused, as is a service token. A staff session is refused here exactly
- * as a client session is refused by `SessionGuard`.
- */
 @Injectable()
 export class ClientSessionGuard implements CanActivate {
   constructor(private readonly tokens: SessionTokens) {}
@@ -33,7 +27,6 @@ export class ClientSessionGuard implements CanActivate {
   }
 }
 
-/** A client session, and no client named anywhere else in the request. */
 export function RequiresClientSession(): MethodDecorator & ClassDecorator {
   return applyDecorators(UseGuards(ClientSessionGuard));
 }

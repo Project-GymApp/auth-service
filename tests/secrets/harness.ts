@@ -2,17 +2,6 @@ import amqplib, { type Channel, type ChannelModel } from 'amqplib';
 import type { Client } from 'pg';
 import { Sensitive } from '../../src/common/sensitive/sensitive';
 
-/**
- * The machinery behind the secrets suite: no secret, capability or address
- * ever reaches a log, a stored row or a message it should not.
- *
- * Records every sensitive value a scenario introduces - passwords,
- * capabilities, refresh tokens, email addresses - then searches everywhere
- * this service could plausibly have put one: log lines, the metrics
- * exposition, both outboxes, every message published to the broker, and every
- * outbound HTTP body. Failure paths are the ones that matter most; keeping a
- * failed payload "to look at" feels responsible and is exactly the leak.
- */
 export class SecretsHarness {
   private readonly secrets = new Set<string>();
   private readonly captured: Array<{ where: string; text: string }> = [];
@@ -20,16 +9,13 @@ export class SecretsHarness {
   private conn?: ChannelModel;
   private channel?: Channel;
 
-  /** Register values that must not appear anywhere afterwards. */
   watch(...values: Array<string | Sensitive | undefined>): void {
     for (const v of values) {
       const raw = v instanceof Sensitive ? v.reveal() : v;
-      // Short values would false-positive against unrelated text.
       if (raw && raw.length >= 8) this.secrets.add(raw);
     }
   }
 
-  /** stdout, stderr and console - a logger serialising a body is the classic leak. */
   captureOutput(): void {
     const hook = (stream: NodeJS.WriteStream, where: string) => {
       const original = stream.write.bind(stream);
@@ -61,12 +47,10 @@ export class SecretsHarness {
     this.restore = [];
   }
 
-  /** Anything else the service emitted: a metrics scrape, an outbound body, a response. */
   record(where: string, ...blobs: unknown[]): void {
     for (const b of blobs) this.captured.push({ where, text: stringify(b) });
   }
 
-  /** Every row of both outboxes, every column, as text. Ciphertext is fine; plaintext is not. */
   async captureDatabase(owner: Client): Promise<void> {
     for (const table of ['outbox', 'delivery_outbox']) {
       const { rows } = await owner.query(`SELECT * FROM ${table}`);
@@ -74,11 +58,6 @@ export class SecretsHarness {
     }
   }
 
-  /**
-   * After the relay drains, the delivery outbox holds nothing for the tenants
-   * the scenario touched. Scoped by tenant because a reused
-   * test database can hold other runs' rows, sealed under other keys.
-   */
   async assertDeliveryOutboxEmpty(owner: Client, where: string, tenantIds: string[]): Promise<void> {
     const { rows } = await owner.query<{ n: string }>('SELECT count(*) AS n FROM delivery_outbox WHERE tenant_id = ANY($1)', [
       tenantIds,
@@ -88,7 +67,6 @@ export class SecretsHarness {
     }
   }
 
-  /** Copies every message published to `auth` and to `notification`/`message.send`. */
   async captureBroker(url: string): Promise<void> {
     this.conn = await amqplib.connect(url);
     this.channel = await this.conn.createChannel();
@@ -110,23 +88,12 @@ export class SecretsHarness {
     await this.conn?.close().catch(() => undefined);
   }
 
-  /**
-   * The control for a scenario: `value` DID reach `where`. A clean result
-   * means nothing if the capture never saw the channel at all.
-   */
   assertSeenIn(where: string, value: string): void {
     if (!this.captured.some((c) => c.where === where && c.text.includes(value))) {
       throw new Error(`control failed: expected the watched value in "${where}", which captured nothing matching`);
     }
   }
 
-  /**
-   * Fails naming each secret's first characters and where it surfaced.
-   *
-   * A message to `notification`/`message.send` legitimately carries the address
-   * and capability: it is the delivery request, read only by Notification. A scenario
-   * excludes it by passing `allow`, never by default.
-   */
   assertClean(where: string, opts: { allow?: (capturedWhere: string) => boolean } = {}): void {
     const found: string[] = [];
     for (const { where: w, text } of this.captured) {
@@ -153,9 +120,6 @@ function rowText(row: Record<string, unknown>): string {
 function stringify(value: unknown): string {
   if (typeof value === 'string') return value;
   try {
-    // Honours toJSON on purpose: that is what a real logger does, and the
-    // redacting types are the control under test. Bypassing them would pass a
-    // service that leaks.
     return JSON.stringify(value) ?? String(value);
   } catch {
     return String(value);

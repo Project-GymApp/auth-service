@@ -3,7 +3,6 @@ import type { Request, Response } from 'express';
 import { ApiError } from '../common/errors/api-error';
 import { OriginRateLimit } from '../common/origin-rate-limit';
 
-/** The routes an emailed link opens: 30 an hour for each source, and past it a 429 that says so (015 R-1106). */
 const PER_ORIGIN_PER_HOUR = 30;
 
 @Injectable()

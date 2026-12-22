@@ -6,11 +6,6 @@ import { ClientDeactivatedPayloadDto } from '../dto/client-deactivated-payload.d
 import type { ConsumerOptions } from '../interfaces/consumer-options.interface';
 import { Consumer } from './consumer';
 
-/**
- * `people.client.deactivated` (013 FR-004): the client's portal access ends,
- * with no actor, as if staff withdrew it. A client who never had access is
- * nothing to do, so a redelivery changes nothing.
- */
 export function clientDeactivatedConsumer(broker: Broker, db: TenantTransaction, access: ClientAccessService, options?: ConsumerOptions) {
   return new Consumer(
     broker,

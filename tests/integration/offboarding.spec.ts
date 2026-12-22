@@ -5,11 +5,6 @@ import { Consumer } from '../../src/messaging/consumers/consumer';
 import { RunningService, type Gym } from '../support/service';
 import { waitFor } from '../support/wait';
 
-/**
- * People's deactivation and Organization's suspension, consumed exactly as
- * they publish them - the shared envelope, as JSON text, to their
- * own exchanges.
- */
 const DEACTIVATED_QUEUE = 'auth.people.staff-deactivated';
 
 describe('offboarding', () => {
@@ -48,7 +43,6 @@ describe('offboarding', () => {
     };
   }
 
-  /** As Organization's and People's relays send it: the envelope as JSON text, routing key = eventType. */
   const publish = (exchange: string, body: { eventType: string }) =>
     ch.publish(exchange, body.eventType, Buffer.from(JSON.stringify(body)), { persistent: true });
 
@@ -63,7 +57,6 @@ describe('offboarding', () => {
 
   const credentialGone = (g: Gym) => waitFor(async () => (await count('credentials WHERE staff_id = $1', g.owner.staffId)) === 0, 10_000, 'credential destroyed');
 
-  /** Lets in-flight handlers finish before asserting that nothing more happened. */
   const settle = async () => {
     await waitFor(async () => (await ch.checkQueue(DEACTIVATED_QUEUE)).messageCount === 0, 10_000, 'queue drained');
     await new Promise((r) => setTimeout(r, 500));
@@ -87,14 +80,12 @@ describe('offboarding', () => {
     expect((await svc.refresh(session.refreshToken)).status).toBe(401);
     expect((await svc.signIn(g, g.secret)).status).toBe(401);
 
-    // Edge case: a recovery link issued before the deactivation is dead.
     const redeem = await svc.api('/api/v1/auth/secret', {
       method: 'POST',
       body: { tenantSlug: g.tenant.slug, capability: recovery.capability.reveal(), email: g.owner.email, secret: 'a perfectly long secret' },
     });
     expect(redeem.status).toBe(401);
 
-    // The access token already issued is not revocable; it runs out within its lifetime.
     const live = await svc.w.tokens.verify(session.accessToken);
     expect(live.exp * 1000 - Date.now()).toBeLessThanOrEqual(600_000);
 
@@ -134,8 +125,8 @@ describe('offboarding', () => {
     const first = deactivate(g.tenant.tenantId, g.owner.staffId);
     await credentialGone(g);
 
-    deactivate(g.tenant.tenantId, g.owner.staffId, first.eventId); // the same message again
-    deactivate(g.tenant.tenantId, g.owner.staffId); // or a second notice of the same fact
+    deactivate(g.tenant.tenantId, g.owner.staffId, first.eventId);
+    deactivate(g.tenant.tenantId, g.owner.staffId);
     await settle();
 
     expect(await svc.notices(g.tenant.tenantId, 'auth.session.revoked')).toHaveLength(1);
@@ -193,7 +184,6 @@ describe('offboarding', () => {
     expect(await svc.notices(t, 'auth.session.revoked')).toEqual([
       expect.objectContaining({ payload: { staffId: null, reason: 'TENANT_SUSPENDED' } }),
     ]);
-    // Another gym is not touched.
     expect((await svc.refresh(untouched.refreshToken)).status).toBe(200);
 
     g.tenant.status = 'ACTIVE';

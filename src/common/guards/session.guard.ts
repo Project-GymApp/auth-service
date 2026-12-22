@@ -5,11 +5,6 @@ import { ApiError } from '../errors/api-error';
 import type { Session } from '../interfaces/session.interface';
 import { setContextTenant } from '../../observability/correlation';
 
-/**
- * The tenant comes from the verified token's `tenant` claim and nowhere else -
- * never a body, path or header. A token without one is refused; this service
- * never guesses which tenant was meant.
- */
 @Injectable()
 export class SessionGuard implements CanActivate {
   constructor(private readonly tokens: SessionTokens) {}

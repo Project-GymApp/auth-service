@@ -4,11 +4,6 @@ import { createInterface } from 'node:readline';
 import { SessionTokens } from '../../src/crypto/session-token.service';
 import { RunningService, urlOf } from '../support/service';
 
-/**
- * A session verified in a SEPARATE
- * process holding only the JWKS URL - then again with this service stopped.
- * A token altered by its holder, or expired, fails.
- */
 interface Verdict {
   ok: boolean;
   payload?: Record<string, unknown>;
@@ -41,7 +36,6 @@ describe('external verification', () => {
       child.stdin.write(token + '\n');
     });
 
-  /** The holder edits the payload and keeps the signature. */
   function tamper(token: string, edit: (claims: Record<string, unknown>) => void): string {
     const [header, payload, signature] = token.split('.');
     const claims = JSON.parse(Buffer.from(payload, 'base64url').toString());
@@ -68,13 +62,11 @@ describe('external verification', () => {
       perms: [...(await svc.w.catalog.all())].sort(),
     });
 
-    // Stop every listener. Nothing of this service is reachable now.
     await svc.stopListening();
     await expect(fetch(jwksUrl)).rejects.toThrow();
 
     expect((await verify(accessToken)).ok).toBe(true);
 
-    // A changed tenant, an added permission, an extended expiry.
     const altered = [
       tamper(accessToken, (c) => (c.tenant = '00000000-0000-4000-8000-000000000000')),
       tamper(accessToken, (c) => (c.perms = [...(c.perms as string[]), 'platform.admin'])),
@@ -84,7 +76,6 @@ describe('external verification', () => {
       expect(await verify(token)).toEqual({ ok: false, code: 'ERR_JWS_SIGNATURE_VERIFICATION_FAILED' });
     }
 
-    // Once its validity period has elapsed.
     await new Promise((r) => setTimeout(r, 2100));
     expect(await verify(shortLived)).toEqual({ ok: false, code: 'ERR_JWT_EXPIRED' });
   });

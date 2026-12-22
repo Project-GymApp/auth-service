@@ -5,10 +5,6 @@ import { EmailAddress } from '../../src/common/sensitive/email-address';
 import { RefreshToken } from '../../src/common/sensitive/refresh-token';
 import { Secret } from '../../src/common/sensitive/secret';
 
-/**
- * Every ordinary way a value reaches text must yield "[redacted]".
- * Each case is a route a real defect took somewhere.
- */
 const RAW = 'hunter2-but-much-longer';
 
 const kinds = [
@@ -52,7 +48,6 @@ describe.each(kinds)('%s leaks nothing', (_name, make) => {
       written.push(String(c));
       return true;
     });
-    // Jest replaces console with its own buffer; Node's console.log is util.format.
     const log = jest.spyOn(console, 'log').mockImplementation((...args) => {
       written.push(format(...args));
     });

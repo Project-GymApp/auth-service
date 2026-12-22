@@ -2,11 +2,6 @@ import { Body, Controller, Post, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { TokenService } from './token.service';
 
-/**
- * POST /internal/v1/oauth/token. No session: the client assertion
- * is the authority. Answers RFC 6749's shape itself - including its errors -
- * so the problem-details filter never rewrites them, and is never cached.
- */
 @Controller('internal/v1/oauth')
 export class TokenController {
   constructor(private readonly tokens: TokenService) {}

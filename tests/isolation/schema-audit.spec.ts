@@ -1,14 +1,6 @@
 import type { Client } from 'pg';
 import { TENANT_SCOPED, ownerUrl, rawClient } from '../support/db';
 
-/**
- * Ported from Organization's SchemaAuditTest.
- *
- * Catches the failure this service is most likely to suffer later: someone
- * adds a tenant-scoped table and forgets its policy. It would work perfectly in
- * every functional test and leak silently in production.
- */
-/** Carry a tenant_id but are system tables drained by the relay (data-model.md). */
 const DELIBERATELY_UNSCOPED_WITH_TENANT = ['outbox', 'delivery_outbox'];
 
 describe('isolation: schema audit', () => {
@@ -41,7 +33,6 @@ describe('isolation: schema audit', () => {
       });
       expect(Number(r.policies)).toBeGreaterThan(0);
     }
-    // A new tenant-scoped table must be added to the list deliberately.
     expect(scoped.map((r) => r.table).sort()).toEqual([...TENANT_SCOPED].sort());
   });
 
@@ -70,8 +61,6 @@ describe('isolation: schema audit', () => {
        WHERE c.relkind = 'r'
          AND NOT EXISTS (SELECT 1 FROM pg_attribute a
                           WHERE a.attrelid = c.oid AND a.attname = 'tenant_id' AND NOT a.attisdropped)`);
-    // client_assertions holds service callers' used assertion ids: a caller is a service, never a gym.
-    // The four operator tables hold Virtue's own people, who belong to no gym (015).
     expect(rows.map((r) => r.table).sort()).toEqual([
       'client_assertions',
       'migrations',

@@ -5,13 +5,6 @@ import type { Capability } from '../common/sensitive/capability';
 import { Credential } from '../sign-in/entities/credential.entity';
 import { SecretCapability } from './entities/secret-capability.entity';
 
-/**
- * Secret-setting capabilities.
- *
- * Stored as SHA-256 only. Issuing one supersedes every live one of the same
- * credential, so only the newest link ever works. Expiry is `expires_at`,
- * never a write.
- */
 type Occasion = SecretCapability['occasion'];
 
 interface Issued {
@@ -26,7 +19,6 @@ interface LiveCapability {
   readonly userId: string;
   readonly staffId: string | null;
   readonly clientId: string | null;
-  /** EMAIL_CHANGE only: the requested address, sealed with the row id as associated data. */
   readonly pendingEmail: Buffer | null;
 }
 
@@ -36,7 +28,6 @@ export async function issueCapability(
   credentialId: string,
   occasion: Occasion,
   lifetimeMs: number,
-  /** EMAIL_CHANGE: seals the new address under the row's id. */
   sealPendingEmail?: (rowId: string) => Buffer,
 ): Promise<Issued> {
   await em
@@ -60,7 +51,6 @@ export async function issueCapability(
   return { capability, expiresAt };
 }
 
-/** The capability if it is live in this tenant: not used, not superseded, not expired. */
 export async function findLiveCapability(em: EntityManager, capability: Capability): Promise<LiveCapability | null> {
   const live = await em
     .createQueryBuilder(SecretCapability, 'c')
@@ -77,7 +67,6 @@ export async function findLiveCapability(em: EntityManager, capability: Capabili
   return live ?? null;
 }
 
-/** Retires it as used, only if still live. False when another request got there first. */
 export async function retireUsed(em: EntityManager, capabilityId: string): Promise<boolean> {
   const { affected } = await em
     .createQueryBuilder()

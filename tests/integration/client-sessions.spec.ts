@@ -2,13 +2,6 @@ import { createHash, randomUUID } from 'node:crypto';
 import { Secret } from '../../src/common/sensitive/secret';
 import { RunningService, type Gym } from '../support/service';
 
-/**
- * 013: client credentials and client sessions.
- *
- * A credential serves one person as staff, as a client, or as both; a session
- * is always one profile. A client session carries no permission, and its
- * renewal window slides: each renewal starts a fresh 30 days.
- */
 describe('client sessions (013)', () => {
   let svc: RunningService;
   let owner: Gym & { secret: string };
@@ -28,7 +21,6 @@ describe('client sessions (013)', () => {
   const hash = (token: string) => createHash('sha256').update(token).digest();
   const claimsOf = (token: string) => JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()) as Record<string, unknown>;
 
-  /** A client of `owner`'s gym with access and a password set. */
   async function client(over: { staff?: boolean } = {}) {
     const person = over.staff
       ? svc.stubs.addStaff(owner.tenant.tenantId, { clientId: randomUUID(), clientStatus: 'ACTIVE' })
@@ -87,7 +79,6 @@ describe('client sessions (013)', () => {
   it('a client session renews for 30 days from each renewal, not from sign-in', async () => {
     const { gym, secret } = await client();
     const first = (await (await signIn(gym, secret)).json()) as { refreshToken: string };
-    // Pretend the first token was issued 20 days ago.
     await svc.owner.query(`UPDATE refresh_tokens SET expires_at = now() + interval '10 days' WHERE token_hash = $1`, [
       hash(first.refreshToken),
     ]);

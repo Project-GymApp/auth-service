@@ -9,19 +9,6 @@ import type { ConsumerOptions } from '../interfaces/consumer-options.interface';
 import type { Verdict } from '../interfaces/verdict.interface';
 import { EnvelopeDto } from '../dto/envelope.dto';
 
-/**
- * The consumer base.
- *
- * - The envelope is parsed at the trust boundary. A message with no
- *   resolvable tenant, or a payload of the wrong shape, is dead-lettered.
- *   A tenant is never defaulted.
- * - The handler runs in a tenant transaction for the envelope's tenant, so every
- *   read and write is scoped like a request's. The ack follows the commit.
- * - A failing handler is retried a few times in-process, then dead-lettered:
- *   the message is kept in the dead-letter queue, never dropped.
- * - Every handler is a conditional update or a delete, so a redelivery
- *   changes nothing. There is no processed-events table.
- */
 export class Consumer<P> {
   private readonly log: Logger;
 
@@ -29,7 +16,6 @@ export class Consumer<P> {
     private readonly broker: Broker,
     private readonly db: TenantTransaction,
     readonly queue: string,
-    /** Reads the payload, throwing when it is malformed. */
     private readonly readPayload: (payload: Record<string, unknown>) => P,
     private readonly handler: (em: EntityManager, event: Consumed<P>) => Promise<void>,
     private readonly options: ConsumerOptions = { attempts: 3, retryDelayMs: 1000 },
@@ -41,7 +27,6 @@ export class Consumer<P> {
     return this.broker.consume(this.queue, (content) => this.handle(content));
   }
 
-  /** Decides one message. Never throws. */
   async handle(content: Buffer): Promise<Verdict> {
     let raw: unknown;
     try {

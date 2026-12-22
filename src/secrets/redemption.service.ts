@@ -17,20 +17,6 @@ import { revokeAllOf } from '../sessions/sessions.service';
 import { Credential } from '../sign-in/entities/credential.entity';
 import { findLiveCapability, retireUsed } from './capabilities';
 
-/**
- * Setting a secret through a capability.
- *
- * The tenant comes from the short code in the link. The capability
- * must be live in that tenant, and the address given must resolve through
- * People to the capability's own person - a forwarded link alone is not enough, and
- * it is the address the password-changed notice goes to, since this service
- * stores none. Every such refusal is the same 401.
- *
- * Then one transaction: retire the capability as used (only if still live -
- * two concurrent redemptions yield one winner), set the hash, clear the lock,
- * revoke every refresh token, and write the notices and - unless this was
- * activation - the PASSWORD_CHANGED request.
- */
 interface RedemptionRequest {
   readonly tenantSlug: string;
   readonly capability: Capability;
@@ -67,25 +53,20 @@ export class RedemptionService {
       const t = tenantId;
 
       const live = await this.db.run(t, (em) => findLiveCapability(em, req.capability));
-      // An email-change link confirms an address; it never sets a password.
       if (!live || live.occasion === 'EMAIL_CHANGE') throw invalidCapability();
 
-      // The credential is one person's; their address proves it is them, whichever profile they use.
       const person = await this.people.resolveLogin(t, req.email);
       if (!person.found || person.userId !== live.userId) throw invalidCapability();
 
       const gym = live.occasion === 'RECOVERY' ? await this.organization.identity(t) : null;
       if (live.occasion === 'RECOVERY' && !gym) throw new DependencyUnavailable('organization');
 
-      // Hashing is the slow step; keep it outside the transaction.
       const hash = await this.password.hash(req.secret);
 
       await this.db.run(t, async (em) => {
         if (!(await retireUsed(em, live.id))) throw invalidCapability();
 
-        // A secret set ends the run of failures and any lock with it.
         const { affected } = await em.update(Credential, { id: live.credentialId }, { passwordHash: hash, passwordChangedAt: () => 'now()', failedAttempts: 0, lockedUntil: null, updatedAt: () => 'now()' });
-        // Destroyed between the two transactions: the staff member was deactivated.
         if (affected !== 1) throw invalidCapability();
 
         const revoked = await revokeAllOf(em, live, 'SECRET_SET');
@@ -98,7 +79,6 @@ export class RedemptionService {
           });
         }
 
-        // Audit keeps the staff trail; a client's own password is theirs (013).
         if (live.staffId) {
           await this.outbox.notice(em, {
             tenantId: t,
@@ -108,7 +88,6 @@ export class RedemptionService {
           });
         }
 
-        // Activation is the one exception: its own message already told them.
         if (live.occasion === 'RECOVERY') {
           await this.deliveries.write(em, {
             tenantId: t,

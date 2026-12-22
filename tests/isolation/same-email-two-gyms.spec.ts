@@ -1,18 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { RunningService, type Gym } from '../support/service';
 
-/**
- * One person, one address, employed at two gyms; the
- * address is unique per tenant only. Two credentials, two secrets; each sign-in is bound
- * to the gym it named and verifies only against that gym's record.
- */
 describe('isolation: the same address at two gyms', () => {
   let svc: RunningService;
   const email = `shared-${randomUUID().slice(0, 8)}@example.test`;
   let north: Gym & { secret: string };
   let south: Gym & { secret: string };
 
-  /** A gym whose owner is employed under the shared address, activated with its own secret. */
   async function gymFor(secret: string): Promise<Gym & { secret: string }> {
     const tenant = svc.stubs.addTenant({ provisioningState: 'OWNER_PENDING' });
     const owner = svc.stubs.addStaff(tenant.tenantId, { email });
@@ -65,11 +59,9 @@ describe('isolation: the same address at two gyms', () => {
     await svc.recover(north);
     const sent = (await svc.pendingDeliveries(north.tenant.tenantId)).filter((d) => d.type === 'PASSWORD_RECOVERY');
     expect(sent).toHaveLength(1);
-    // Only north is named in it; south is never mentioned or altered.
     expect(sent[0].variables).toEqual({ gymName: north.tenant.name, gymSlug: north.tenant.slug });
     expect((await svc.pendingDeliveries(south.tenant.tenantId)).filter((d) => d.type === 'PASSWORD_RECOVERY')).toEqual([]);
     expect((await svc.owner.query('SELECT * FROM secret_capabilities WHERE tenant_id = $1 ORDER BY id', [south.tenant.tenantId])).rows).toEqual(southBefore);
-    // And the link it carries sets north's secret alone.
     const res = await svc.api('/api/v1/auth/secret', {
       method: 'POST',
       body: { tenantSlug: north.tenant.slug, capability: sent[0].capability, email, secret: 'north recovered secret' },

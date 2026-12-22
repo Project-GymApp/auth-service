@@ -1,12 +1,6 @@
 import { GRANTS } from '../service-credentials/grants';
 import type { ServiceTokens } from './service-tokens.service';
 
-/**
- * This service's own credentials for its outbound calls. It holds the
- * signing key, so it mints in-process - no request to itself - with exactly
- * the scopes the grants table gives `auth` at that audience, and reuses a token
- * until a minute before it expires.
- */
 const RENEW_BEFORE_MS = 60_000;
 
 export class OutboundCredentials {

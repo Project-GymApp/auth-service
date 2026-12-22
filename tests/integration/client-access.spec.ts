@@ -3,10 +3,6 @@ import amqplib, { type Channel, type ChannelModel } from 'amqplib';
 import { RunningService, type Gym } from '../support/service';
 import { waitFor } from '../support/wait';
 
-/**
- * 013 US1: a client given portal access by staff or on enrollment chooses a
- * password through the emailed link and signs in to the client area.
- */
 describe('client access (013 US1)', () => {
   let svc: RunningService;
   let owner: Gym & { secret: string };

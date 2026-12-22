@@ -3,7 +3,6 @@ import { expectConforms } from '../support/openapi';
 import { type TestOperator, type TestSession, activeOperator, bearer, callConsole, codeOf, enter, freshCode, lastLink, operatorMail, renew } from '../support/operators';
 import { RunningService } from '../support/service';
 
-/** Operators looking after who is one (015 US8, FR-022, R-1107). */
 interface Shown {
   id: string;
   state: string;
@@ -27,7 +26,6 @@ describe('integration: operators look after who is an operator', () => {
 
   const ask = async (who: { session: TestSession }, path: string, body?: unknown) => {
     const res = await callConsole(svc, `/operators${path}`, { method: body ? 'POST' : 'GET', body, headers: bearer(who.session) });
-    // Every answer of this file is one the document declares, field by field.
     const documented = `/operator/v1/operators${path.replace(/^\/[^/]+/, '/{operatorId}')}`;
     return { status: res.status, body: (await expectConforms(res, body ? 'post' : 'get', documented)) as Shown };
   };
@@ -56,7 +54,6 @@ describe('integration: operators look after who is an operator', () => {
     });
     const { body } = await ask(julian, '');
     expect((body.items as Shown[]).map((o) => o.id)).toEqual(expect.arrayContaining([julian.id, sofia.id]));
-    // What nobody sees of another: password, phone and links, whatever they are called.
     expect(JSON.stringify([body, detail.body])).not.toMatch(/password_?hash|totp|secret|link/i);
 
     expect(slug(await ask(julian, '', { name: 'Otra', email: email.toUpperCase() }))).toBe('409 operator-exists');
@@ -80,7 +77,6 @@ describe('integration: operators look after who is an operator', () => {
     const laura = await ask(sofia, '', { name: 'Laura', email: `laura-${randomUUID()}@example.test` });
     const out = await ask(julian, `/${sofia.id}/deactivate`, {});
     expect(out).toMatchObject({ status: 200, body: { state: 'DEACTIVATED', name: sofia.name } });
-    // Her access token still has seconds to live; nothing here takes it any more.
     for (const [path, body] of [['', undefined], [`/${julian.id}`, undefined], ['', { name: 'X', email: 'x@example.test' }], [`/${julian.id}/deactivate`, {}], [`/${julian.id}/restart`, {}]] as const) {
       expect((await ask(sofia, path, body)).status).toBe(401);
     }

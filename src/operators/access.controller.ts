@@ -18,7 +18,6 @@ import type { SessionResponse } from './interfaces/session-response.interface';
 import { LinkRateLimitGuard } from './link-rate-limit.guard';
 import { toSessionResponse } from './session-response';
 
-/** An operator's own access: by the link emailed to them, or from inside the console. */
 @Controller('operator/v1')
 export class AccessController {
   constructor(private readonly access: AccessService) {}
@@ -37,7 +36,6 @@ export class AccessController {
     return toSessionResponse(await this.access.set({ link: new Capability(body.link), password: new Secret(body.password), code: body.code }));
   }
 
-  /** Always 202 with no body, sent BEFORE any work is done, as a gym's recovery is. */
   @Post('recovery')
   recover(@Req() req: Request, @Res() res: Response, @Body() body: RecoverDto): void {
     let sent!: () => void;

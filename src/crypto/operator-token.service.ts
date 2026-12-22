@@ -6,16 +6,6 @@ import type { ServiceToken } from './interfaces/service-token.interface';
 import { ISSUER } from './session-token.service';
 import type { SigningKeys } from './signing-keys.service';
 
-/**
- * Access tokens of Virtue's operators (015 R-1103). Same keys and JWKS as every
- * token, and never interchangeable with one: `typ: op+jwt`, `token_use:
- * operator`, `aud: virtue-console`, and nothing a gym's session or a service
- * carries.
- *
- * 45 seconds plus the 10 of clock difference a verifier allows: an operator who
- * is deactivated is out everywhere within the minute, with no service asking
- * this one.
- */
 export const OPERATOR_TOKEN_TTL_SECONDS = 45;
 const AUDIENCE = 'virtue-console';
 const TYPE = 'op+jwt';
@@ -25,7 +15,6 @@ const FOREIGN_CLAIMS = ['tenant', 'staff', 'client', 'perms', 'scope'];
 export class OperatorTokens {
   constructor(private readonly keys: SigningKeys) {}
 
-  /** Never outlives the session. */
   async issue(claims: OperatorClaims, sessionEndsAt: Date): Promise<ServiceToken> {
     const { kid, privateKey } = this.keys.signer;
     const now = Math.floor(Date.now() / 1000);
@@ -42,7 +31,6 @@ export class OperatorTokens {
     return { token, expiresIn: expires - now };
   }
 
-  /** Throws on anything but a valid operator token of this issuer. */
   async verify(token: string): Promise<OperatorClaims> {
     const { payload } = await jwtVerify(
       token,

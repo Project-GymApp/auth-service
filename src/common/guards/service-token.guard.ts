@@ -13,15 +13,6 @@ import { ISSUER } from '../../crypto/session-token.service';
 import { SigningKeys } from '../../crypto/signing-keys.service';
 import { ApiError } from '../errors/api-error';
 
-/**
- * `@RequiresScope(scope)` - a service token issued by this service
- * for audience `auth`, carrying `scope`. Verified locally against the signing
- * keys: typ `svc+jwt`, `token_use: service`, this issuer, RS256 only. Never
- * interchangeable with a staff session, which has neither.
- *
- * No token, a session, another audience or an expired token is 401; a valid
- * token without the scope is 403.
- */
 const SCOPE = 'virtue:scope';
 export const SERVICE_AUDIENCE = 'auth';
 
@@ -38,7 +29,6 @@ export class ServiceTokenGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const required = this.reflector.getAllAndOverride<string | undefined>(SCOPE, [context.getHandler(), context.getClass()]);
-    // A route that asks for a service token but names no scope is refused, not allowed.
     if (!required) throw ApiError.forbidden();
     const req = context.switchToHttp().getRequest<Request>();
     const match = /^Bearer ([A-Za-z0-9._-]+)$/.exec(req.header('authorization') ?? '');

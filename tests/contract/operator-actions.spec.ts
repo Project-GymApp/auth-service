@@ -4,19 +4,12 @@ import { fieldsOfAnswers, operatorChanges } from '../support/openapi';
 import { type TestOperator, activeOperator, bearer, callConsole, codeOf, enter, invited, lastLink } from '../support/operators';
 import { RunningService } from '../support/service';
 
-/**
- * Every operator route that changes something leaves one record naming who did it (015 FR-032, SC-006), and
- * no operator answer carries data of a gym's people or money (FR-035, SC-007). The routes and the fields come
- * from the document, so a new one fails here until it is accounted for.
- */
 describe('contract: what operators do is recorded, and what they see', () => {
   let svc: RunningService;
   beforeAll(async () => (svc = await RunningService.start()));
   afterAll(() => svc.close());
 
-  /** They open, keep or close one's own session, ask for a link or show a key: nothing of an operator changes. */
   const CHANGE_NOTHING = ['post /operator/v1/session', 'post /operator/v1/session/renew', 'post /operator/v1/session/end', 'post /operator/v1/access/enrolment', 'post /operator/v1/recovery'];
-  /** Not the console's: the server's shared credential, for a gym's owner. */
   const SERVER_ONLY = ['put /operator/v1/tenants/{tenantId}/owner'];
 
   type Done = { subject?: string; actor: string; kind: string; res: Response };
@@ -62,13 +55,11 @@ describe('contract: what operators do is recorded, and what they see', () => {
     const { subject, actor, kind, res } = await CHANGES[route]();
     expect(res.status).toBeLessThan(300);
     const kinds = await recorded(subject!, actor);
-    // Someone acting on themselves had set their access before: that is its own record.
     expect(kinds.filter((k) => k === kind)).toHaveLength(1);
     expect(kinds.filter((k) => k !== kind && k !== 'ACCESS_SET')).toEqual([]);
   });
 
   it('no answer has a field about clients, staff, sales or payments', () => {
-    // An operator's own email, and nobody else's.
     expect(fieldsOfAnswers().filter((f) => /client|member|staff|person|sale|payment|charge|invoice|cash|document|birth|phone|email|address|gym|tenant/i.test(f))).toEqual(['email']);
   });
 });

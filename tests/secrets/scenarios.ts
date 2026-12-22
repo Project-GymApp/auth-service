@@ -7,11 +7,6 @@ import type { RunningService } from '../support/service';
 import { waitFor } from '../support/wait';
 import { SecretsHarness } from './harness';
 
-/**
- * Every path that handles a secret, success and failure alike. Each phase that builds a path registers its scenario here: run the
- * path end to end under a SecretsHarness, drain the relay, assert clean and
- * assert delivery_outbox empty.
- */
 export const REQUIRED_PATHS = [
   'provisioning (operator step 4)',
   'activation redemption',
@@ -46,7 +41,6 @@ export interface SecretsContext {
 }
 
 export const SCENARIOS: Partial<Record<SecretsPath, (ctx: SecretsContext) => Promise<void>>> = {
-  // --- Virtue's operators (015). Their mail names no gym, so each drains it and looks itself. ---
   'operator invited, access set': ({ svc }) =>
     prove(svc, 'operator access set', async (h) => {
       const o = await invited(svc);
@@ -128,7 +122,6 @@ export const SCENARIOS: Partial<Record<SecretsPath, (ctx: SecretsContext) => Pro
       touched.push(gym.tenant.tenantId);
       h.watch(gym.owner.email, 'Ana Ruiz Provisioned');
 
-      // Failure paths first: a dependency down, and a staff session presented.
       svc.stubs.mode.people = 'refuse';
       h.record('response', await (await svc.provisionOwner(gym, 'Ana Ruiz Provisioned')).text());
       svc.stubs.mode.people = 'answer';
@@ -150,7 +143,6 @@ export const SCENARIOS: Partial<Record<SecretsPath, (ctx: SecretsContext) => Pro
       const secret = `activation secret ${randomUUID()}`;
       h.watch(gym.owner.email, capability, secret);
 
-      // Too short a secret is refused - and not echoed.
       h.record('response', await (await redeem(svc, gym.tenant.slug, capability, gym.owner.email, 'short-ish')).text());
       h.record('response', await (await redeem(svc, gym.tenant.slug, capability, gym.owner.email, secret)).text());
     }),
@@ -198,7 +190,6 @@ export const SCENARIOS: Partial<Record<SecretsPath, (ctx: SecretsContext) => Pro
       const body = await res.text();
       const refreshToken = JSON.parse(body).refreshToken as string;
       h.watch(refreshToken);
-      // The pair's holder is its one legitimate destination.
       h.record(HOLDER, body);
       return () => h.assertSeenIn(HOLDER, refreshToken);
     }),
@@ -290,7 +281,6 @@ export const SCENARIOS: Partial<Record<SecretsPath, (ctx: SecretsContext) => Pro
       const g = await svc.activatedOwner();
       touched.push(g.tenant.tenantId);
       h.watch(g.owner.email, g.secret);
-      // Failure paths first: People down, then Organization down.
       for (const service of ['people', 'organization'] as const) {
         svc.stubs.mode[service] = 'refuse';
         h.record('response', await (await svc.recover(g)).text());
@@ -321,7 +311,6 @@ export const SCENARIOS: Partial<Record<SecretsPath, (ctx: SecretsContext) => Pro
       const { accessToken, refreshToken } = await svc.session(g, g.secret);
       const next = `changed secret ${randomUUID()}`;
       h.watch(g.owner.email, g.secret, next, refreshToken);
-      // Failure paths: bounds, People down.
       h.record('response', await (await svc.changeSecret(accessToken, { currentSecret: g.secret, newSecret: 'short', email: g.owner.email })).text());
       svc.stubs.mode.people = 'refuse';
       h.record('response', await (await svc.changeSecret(accessToken, { currentSecret: g.secret, newSecret: next, email: g.owner.email })).text());
@@ -382,10 +371,8 @@ export const SCENARIOS: Partial<Record<SecretsPath, (ctx: SecretsContext) => Pro
     }),
 };
 
-/** Where a token pair legitimately goes: back to the person who asked for it. */
 const HOLDER = 'response to the holder';
 
-/** A refusal against an activated owner: the attempt's response is searched along with everything else. */
 function signInRefusal(
   svc: RunningService,
   where: string,
@@ -405,14 +392,6 @@ function redeem(svc: RunningService, tenantSlug: string, capability: string, ema
   return svc.api('/api/v1/auth/secret', { method: 'POST', body: { tenantSlug, capability, email, secret } });
 }
 
-/**
- * Runs `action` under capture, drains the relay, then searches everything.
- *
- * Three places legitimately carry a watched value, and only these: the
- * resolve-login body to People, the delivery request to Notification,
- * and a token pair handed back to the person who asked for it. Each is
- * allowed by name.
- */
 async function prove(
   svc: RunningService,
   where: string,

@@ -12,18 +12,6 @@ import { protectedRole, unknownPermission, RolesService } from '../roles/roles.s
 import { StaffPermission } from './entities/staff-permission.entity';
 import { StaffRole } from './entities/staff-role.entity';
 
-/**
- * Role assignment and direct grants.
- *
- * Granting asks People first: the employee must exist, be active and
- * belong to this gym - unknown, inactive and another gym's are one 404. `PUT` is idempotent; `DELETE` is an unassignment recorded as
- * `removed_at`, never a physical delete. Every change that changed
- * something writes `auth.staffPermissions.changed`.
- *
- * The protected role's last live holder cannot be removed. The role row is
- * locked before holders are counted, so two concurrent removals of the last
- * two holders cannot both succeed.
- */
 @Injectable()
 export class AssignmentsService {
   constructor(
@@ -38,7 +26,6 @@ export class AssignmentsService {
     const staff = await this.confirm(session, staffId);
     await this.db.run(session.tenantId, async (em) => {
       await this.roles.find(em, roleId);
-      // A live assignment already there is no change: the partial unique index turns it away.
       if (await this.insertIfAbsent(em, StaffRole, { tenantId: session.tenantId, staffId: staff, roleId })) {
         await this.changed(em, session, staff);
       }
@@ -49,7 +36,7 @@ export class AssignmentsService {
     if (!isUUID(staffId, 'loose')) throw ApiError.notFound();
     const staff = staffId.toLowerCase();
     await this.db.run(session.tenantId, async (em) => {
-      const role = await this.roles.find(em, roleId, true); // locks the role row
+      const role = await this.roles.find(em, roleId, true);
       if (role.protected) {
         const holders = await em.find(StaffRole, { where: { roleId, removedAt: IsNull() } });
         if (holders.length === 1 && holders[0].staffId === staff) {
@@ -86,7 +73,6 @@ export class AssignmentsService {
     });
   }
 
-  /** True when the row went in; false when a live one was already there. */
   private async insertIfAbsent<T extends ObjectLiteral>(
     em: EntityManager,
     entity: EntityTarget<T>,
@@ -96,7 +82,6 @@ export class AssignmentsService {
     return (raw as unknown[]).length > 0;
   }
 
-  /** Staff-active before anything is written. */
   private async confirm(session: Session, staffId: string): Promise<string> {
     if (!isUUID(staffId, 'loose')) throw ApiError.notFound();
     return (await this.credentials.confirmStaff(session.tenantId, staffId.toLowerCase())).staffId;

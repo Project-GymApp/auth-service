@@ -16,31 +16,6 @@ import { Credential } from './entities/credential.entity';
 import type { Profile } from './interfaces/profile.interface';
 import { LockoutService } from './lockout.service';
 
-/**
- * Sign-in.
- *
- *   short code -> tenant, status, provisioning (Organization)
- *   email -> user, staff and client profiles and their status (People)
- *   own credential: set? locked? which profiles does it serve?
- *   Argon2 verify - EXACTLY ONE per request, against the stored hash or the
- *     decoy, so no refusal is faster than a wrong password
- *   tenant ACTIVE and COMPLETE
- *   permissions, tokens; failure count reset, last_login_at set
- *
- * A person who may sign in as both staff and client and names neither is told
- * which they may choose - only once the password has verified, so the choice
- * reveals nothing to a guesser (013 R-905). A session is always one profile.
- *
- * Every refusal - unknown gym, unknown person, no usable profile, inactive,
- * never set, locked, wrong secret, gym not usable, People or Organization
- * down - is the same 401 with the same body. Argon2 alone
- * (~20 ms) no longer hides the lookups and the failure count a wrong secret
- * costs, so every refusal is also held until REFUSAL_FLOOR_MS after the
- * request began. The reason
- * reaches only an aggregate metric and a log line carrying the tenant, the
- * correlation id and the outcome class - never the password, the stored hash,
- * the address or anything else about the person.
- */
 interface SignInRequest {
   readonly tenantSlug: string;
   readonly email: EmailAddress;
@@ -48,10 +23,6 @@ interface SignInRequest {
   readonly profile?: Profile;
 }
 
-/**
- * ponytail: fixed floor; a refusal path slower than this (a dependency near its
- * timeout, a loaded machine) is timed as it is. Raise it if tests/enumeration drifts.
- */
 export const REFUSAL_FLOOR_MS = 200;
 
 export function invalidCredentials(): ApiError {
@@ -68,7 +39,6 @@ interface Target {
   tenantId: string;
   usable: boolean;
   userId: string;
-  /** Set only for a profile this credential serves and People reports active. */
   staffId: string | null;
   clientId: string | null;
   credentialId: string;
@@ -102,7 +72,6 @@ export class SignInService {
       reason = 'dependency_unavailable';
     }
 
-    // The one hash. Every path reaches this line exactly once.
     const verifiable = target?.hash && !target.locked ? target.hash : null;
     const verified = verifiable ? await this.password.verify(req.password, verifiable) : await this.password.verifyDecoy(req.password);
 
@@ -135,7 +104,6 @@ export class SignInService {
     return pair;
   }
 
-  /** Who and what the request names, or why it names nothing usable. Makes no hash. */
   private async resolve(req: SignInRequest): Promise<[Target | undefined, string | undefined, string]> {
     const tenant = await this.organization.bySlug(req.tenantSlug);
     if (!tenant) return [undefined, undefined, 'unknown_gym'];
@@ -150,7 +118,6 @@ export class SignInService {
     });
     if (!credential) return [undefined, tenant.tenantId, 'no_credential'];
 
-    // A profile counts only if this credential serves it and it is active.
     const staffId = person.staffId && person.staffStatus === 'ACTIVE' && credential.staffId === person.staffId ? person.staffId : null;
     const clientId = person.clientId && person.clientStatus === 'ACTIVE' && credential.clientId === person.clientId ? person.clientId : null;
     if (!staffId && !clientId) return [undefined, tenant.tenantId, 'no_usable_profile'];
@@ -171,7 +138,6 @@ export class SignInService {
 
   private async refuse(started: number, tenantId: string | undefined, reason: string): Promise<never> {
     this.metrics.outcome(tenantId, 'sign_in', reason);
-    // The tenant comes from the request context, set once the short code resolved.
     this.log.info('sign-in refused', { outcome: reason });
     const wait = REFUSAL_FLOOR_MS - (performance.now() - started);
     if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));

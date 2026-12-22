@@ -9,10 +9,6 @@ import { toTokenResponse } from '../sessions/token-response';
 import { ChangeService } from './change.service';
 import { ChangeSecretDto } from './dto/change-secret.dto';
 
-/**
- * POST /api/v1/auth/secret/change - the session's own subject only. Answers a fresh pair: the caller stays signed in, every other
- * session of theirs stops renewing.
- */
 @Controller('api/v1/auth/secret')
 export class ChangeController {
   constructor(private readonly changes: ChangeService) {}
@@ -24,7 +20,6 @@ export class ChangeController {
     @Req() req: { auth?: Session; client?: ClientSession },
     @Body() body: ChangeSecretDto,
   ): Promise<TokenResponse> {
-    // A staff session, or a client one (013 US4): the subject is the session's own.
     const subject = req.auth
       ? { tenantId: req.auth.tenantId, userId: req.auth.userId, staffId: req.auth.staffId }
       : { tenantId: req.client!.tenantId, userId: req.client!.userId, clientId: req.client!.clientId };

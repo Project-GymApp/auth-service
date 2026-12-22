@@ -3,7 +3,6 @@ import { createLocalJWKSet, jwtVerify } from 'jose';
 import { activeOperator, bearer, callConsole, codeOf, enter, freshCode, invited, renew } from '../support/operators';
 import { RunningService } from '../support/service';
 
-/** Entering the console, its session and its limits (015 US4, FR-015 to FR-019, R-1103, R-1104). */
 describe('integration: the console\'s entrance', () => {
   let svc: RunningService;
   beforeAll(async () => (svc = await RunningService.start()));

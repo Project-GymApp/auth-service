@@ -7,26 +7,11 @@ import { activeOperator, callConsole, enter } from '../support/operators';
 import { documented, servedRoutes } from '../support/routes';
 import { RunningService, type Gym } from '../support/service';
 
-/**
- * Cross-tenant suite.
- *
- * Gym A acts against gym B through every route the application serves. Each
- * attempt must answer 404 or the uniform refusal and leave every one of B's
- * rows exactly as it was. Each case ALSO runs the same request for A's own
- * data and requires it to succeed. Without that control, "nothing works" is
- * indistinguishable from "isolation works" (*The control that suite needs*).
- *
- * A route that is served without a case here fails the suite. Routes
- * documented but not yet built are listed as todo, and become required the
- * moment their controller lands.
- */
 type Party = Gym & {
   secret: string;
   session: { accessToken: string; refreshToken: string };
-  /** An ordinary role of this gym's, and an employee of this gym's with no grants yet. */
   roleId: string;
   employeeId: string;
-  /** A client of this gym's who has been given portal access (013). */
   clientId: string;
 };
 
@@ -36,8 +21,6 @@ interface Ctx {
   b: Party;
 }
 
-/** Each case: the attempt against B, which must not succeed, then the control for A, which must. */
-/** A client of A's with a password, signed in, who asks to move to B's client's address (013 US7). */
 async function emailChangeOfA({ svc, a, b }: Ctx): Promise<string> {
   const person = svc.stubs.addClient(a.tenant.tenantId);
   const secret = 'client of A changing email';
@@ -55,7 +38,6 @@ async function emailChangeOfA({ svc, a, b }: Ctx): Promise<string> {
 }
 
 const CASES: Record<string, (ctx: Ctx) => Promise<void>> = {
-  // The client comes from the session alone: A's client asking touches nothing of B's (the snapshot).
   'post /api/v1/me/email-change': async (ctx) => {
     await emailChangeOfA(ctx);
   },
@@ -63,13 +45,11 @@ const CASES: Record<string, (ctx: Ctx) => Promise<void>> = {
   'post /api/v1/auth/email-change/confirm': async (ctx) => {
     const capability = await emailChangeOfA(ctx);
     const confirm = (tenantSlug: string) => ctx.svc.api('/api/v1/auth/email-change/confirm', { method: 'POST', body: { tenantSlug, capability } });
-    // A's link under B's short code: the one neutral answer, and nothing in B.
     expect((await confirm(ctx.b.tenant.slug)).status).toBe(410);
     expect((await confirm(ctx.a.tenant.slug)).status).toBe(204);
   },
 
   'post /api/v1/auth/sign-in': async ({ svc, a, b }) => {
-    // A's own email and secret, under B's short code.
     expect((await svc.signIn(a, a.secret, a.owner.email, b.tenant.slug)).status).toBe(401);
     const own = await svc.signIn(a, a.secret);
     expect(own.status).toBe(200);
@@ -84,7 +64,6 @@ const CASES: Record<string, (ctx: Ctx) => Promise<void>> = {
   'post /api/v1/auth/revoke': async ({ svc, a, b }) => {
     const pair = await svc.session(a, a.secret);
     expect((await svc.revoke(withTenantPrefix(pair.refreshToken, b.tenant.tenantId))).status).toBe(204);
-    // The forged revocation reached nothing: A's token still renews.
     expect((await svc.refresh(pair.refreshToken)).status).toBe(200);
   },
 
@@ -105,23 +84,19 @@ const CASES: Record<string, (ctx: Ctx) => Promise<void>> = {
   },
 
   'post /api/v1/auth/recovery': async ({ svc, a, b }) => {
-    // A's address under B's short code: the same 202, and nothing issued in B.
     expect((await svc.recover(a, a.owner.email, b.tenant.slug)).status).toBe(202);
     expect((await svc.recover(a)).status).toBe(202);
     expect((await svc.pendingDeliveries(a.tenant.tenantId)).some((d) => d.type === 'PASSWORD_RECOVERY')).toBe(true);
   },
 
   'post /api/v1/auth/secret/change': async ({ svc, a, b }) => {
-    // A session changes only its own subject's secret; B's owner's address is refused.
     const body = (email: string, currentSecret: string, newSecret: string) => ({ currentSecret, newSecret, email });
     expect((await svc.changeSecret(a.session.accessToken, body(b.owner.email, a.secret, 'cross tenant attempt'))).status).toBe(401);
-    // The control - and back again, so the other cases keep A's secret.
     expect((await svc.changeSecret(a.session.accessToken, body(a.owner.email, a.secret, 'a temporary secret for A'))).status).toBe(200);
     expect((await svc.changeSecret(a.session.accessToken, body(a.owner.email, 'a temporary secret for A', a.secret))).status).toBe(200);
   },
 
   'put /operator/v1/tenants/{tenantId}/owner': async ({ svc, a, b }) => {
-    // Gym A's employee, named as the owner of gym B.
     const res = await svc.operator(`/operator/v1/tenants/${b.tenant.tenantId}/owner`, {
       method: 'PUT',
       body: { staffId: a.owner.staffId, email: a.owner.email, displayName: 'Ana' },
@@ -131,7 +106,6 @@ const CASES: Record<string, (ctx: Ctx) => Promise<void>> = {
   },
 
   'put /internal/v1/tenants/{tenantId}/owner': async ({ svc, a, b }) => {
-    // A gym's own session is no service token: refused for either gym, nothing written.
     for (const g of [a, b]) {
       const res = await svc.api(`/internal/v1/tenants/${b.tenant.tenantId}/owner`, {
         method: 'PUT',
@@ -144,7 +118,6 @@ const CASES: Record<string, (ctx: Ctx) => Promise<void>> = {
   },
 
   'get /internal/v1/.well-known/jwks.json': async ({ svc, a, b }) => {
-    // Carries no tenant data: the same document whoever asks, with whatever session.
     const as = async (token?: string) =>
       (await svc.api('/internal/v1/.well-known/jwks.json', { headers: token ? { authorization: `Bearer ${token}` } : {} })).text();
     const none = await as();
@@ -153,8 +126,6 @@ const CASES: Record<string, (ctx: Ctx) => Promise<void>> = {
   },
 
   'post /internal/v1/oauth/token': async ({ svc, a, b }) => {
-    // Not tenant-scoped: a caller is a service, never a gym. No gym's session
-    // reaches it as one - each is refused alike, and nothing of a gym is returned.
     for (const g of [a, b]) {
       const res = await svc.api('/internal/v1/oauth/token', {
         method: 'POST',
@@ -167,7 +138,6 @@ const CASES: Record<string, (ctx: Ctx) => Promise<void>> = {
   },
 
   'get /api/v1/permissions': async ({ svc, a, b }) => {
-    // Platform-global: the same answer to every gym.
     const as = async (p: Party) => (await svc.authed(p.session.accessToken, '/api/v1/permissions')).text();
     expect(await as(a)).toBe(await as(b));
   },
@@ -181,7 +151,6 @@ const CASES: Record<string, (ctx: Ctx) => Promise<void>> = {
   },
 
   'post /api/v1/roles': async ({ svc, a, b }) => {
-    // B's role name, taken in B, is free in A - and creating it touches nothing of B's.
     const bName = ((await (await svc.authed(b.session.accessToken, `/api/v1/roles/${b.roleId}`)).json()) as { name: string }).name;
     const res = await svc.authed(a.session.accessToken, '/api/v1/roles', { method: 'POST', body: { name: bName, permissions: [] } });
     expect(res.status).toBe(201);
@@ -216,7 +185,6 @@ const CASES: Record<string, (ctx: Ctx) => Promise<void>> = {
   },
 
   'get /api/v1/staff/{staffId}/authorization': async ({ svc, a, b }) => {
-    // B's employee holds a role and a grant in B; from A they do not exist.
     expect((await svc.authed(a.session.accessToken, `/api/v1/staff/${b.employeeId}/authorization`)).status).toBe(404);
     const own = await svc.authed(a.session.accessToken, `/api/v1/staff/${a.employeeId}/authorization`);
     expect(own.status).toBe(200);
@@ -228,7 +196,7 @@ const CASES: Record<string, (ctx: Ctx) => Promise<void>> = {
       svc
         .authed(a.session.accessToken, `/api/v1/staff/${staffId}/access`, { method: 'POST', body: { email: emailOf(staffId), displayName: 'Ana' } })
         .then((r) => r.status);
-    expect(await give(b.employeeId)).toBe(404); // B's employee, with B's own address
+    expect(await give(b.employeeId)).toBe(404);
     expect(await give(a.employeeId)).toBe(202);
   },
 
@@ -247,7 +215,6 @@ const CASES: Record<string, (ctx: Ctx) => Promise<void>> = {
 
   'delete /api/v1/clients/{clientId}/portal-access': async ({ svc, a, b }) => {
     const path = (clientId: string) => `/api/v1/clients/${clientId}/portal-access`;
-    // B's client with access: A's withdrawal answers the same 204 and reaches nothing in B (the snapshot).
     expect((await svc.authed(a.session.accessToken, path(b.clientId), { method: 'DELETE' })).status).toBe(204);
     const own = svc.stubs.addClient(a.tenant.tenantId).clientId!;
     expect((await svc.authed(a.session.accessToken, path(own), { method: 'POST' })).status).toBe(202);
@@ -258,16 +225,16 @@ const CASES: Record<string, (ctx: Ctx) => Promise<void>> = {
   'put /api/v1/staff/{staffId}/roles/{roleId}': async ({ svc, a, b }) => {
     const put = (staffId: string, roleId: string) =>
       svc.authed(a.session.accessToken, `/api/v1/staff/${staffId}/roles/${roleId}`, { method: 'PUT' }).then((r) => r.status);
-    expect(await put(a.employeeId, b.roleId)).toBe(404); // B's role
-    expect(await put(b.employeeId, a.roleId)).toBe(404); // B's employee
+    expect(await put(a.employeeId, b.roleId)).toBe(404);
+    expect(await put(b.employeeId, a.roleId)).toBe(404);
     expect(await put(a.employeeId, a.roleId)).toBe(204);
   },
 
   'delete /api/v1/staff/{staffId}/roles/{roleId}': async ({ svc, a, b }) => {
     const del = (staffId: string, roleId: string) =>
       svc.authed(a.session.accessToken, `/api/v1/staff/${staffId}/roles/${roleId}`, { method: 'DELETE' }).then((r) => r.status);
-    expect(await del(b.employeeId, b.roleId)).toBe(404); // B's role is not found in A
-    expect(await del(b.employeeId, a.roleId)).toBe(204); // nothing held in A; B's assignment untouched
+    expect(await del(b.employeeId, b.roleId)).toBe(404);
+    expect(await del(b.employeeId, a.roleId)).toBe(204);
     expect(await del(a.employeeId, a.roleId)).toBe(204);
   },
 
@@ -279,7 +246,6 @@ const CASES: Record<string, (ctx: Ctx) => Promise<void>> = {
   },
 
   'delete /api/v1/staff/{staffId}/permissions/{code}': async ({ svc, a, b }) => {
-    // B's employee holds clients.read directly in B; A cannot reach it.
     const del = (staffId: string) =>
       svc.authed(a.session.accessToken, `/api/v1/staff/${staffId}/permissions/clients.read`, { method: 'DELETE' }).then((r) => r.status);
     expect(await del(b.employeeId)).toBe(204);
@@ -287,16 +253,11 @@ const CASES: Record<string, (ctx: Ctx) => Promise<void>> = {
   },
 };
 
-/**
- * The operators' entrance (015) belongs to no gym: A's session, with B's owner's own email and secret, opens
- * nothing of it. The control is an operator, for whom it opens.
- */
 const OPERATOR_ENTRANCE: Record<string, (b: Party) => { status: number; body?: unknown }> = {
   'post /operator/v1/access/enrolment': () => ({ status: 410, body: { link: 'a'.repeat(43) } }),
   'post /operator/v1/access': (b) => ({ status: 410, body: { link: 'a'.repeat(43), password: b.secret, code: '123456' } }),
   'post /operator/v1/session': (b) => ({ status: 401, body: { email: b.owner.email, password: b.secret, code: '123456' } }),
   'post /operator/v1/session/renew': (b) => ({ status: 401, body: { sessionToken: b.session.refreshToken } }),
-  // One answer for any address; no message goes to B's owner (the snapshot covers the outbox).
   'post /operator/v1/recovery': (b) => ({ status: 202, body: { email: b.owner.email } }),
   'post /operator/v1/recovery/redeem': (b) => ({ status: 410, body: { link: 'a'.repeat(43), password: b.secret } }),
   'get /operator/v1/me': () => ({ status: 401 }),
@@ -306,7 +267,6 @@ const OPERATOR_ENTRANCE: Record<string, (b: Party) => { status: number; body?: u
   'get /operator/v1/operators/{operatorId}': () => ({ status: 401 }),
   'post /operator/v1/operators/{operatorId}/restart': () => ({ status: 401 }),
   'post /operator/v1/operators/{operatorId}/deactivate': () => ({ status: 401 }),
-  // Ending answers alike whatever the token; B's session goes on (the snapshot).
   'post /operator/v1/session/end': (b) => ({ status: 204, body: { sessionToken: b.session.refreshToken } }),
 };
 
@@ -321,7 +281,6 @@ for (const [route, attempt] of Object.entries(OPERATOR_ENTRANCE)) {
   };
 }
 
-/** The same token, with another gym's id where its tenant prefix goes. */
 function withTenantPrefix(token: string, tenantId: string): string {
   const bytes = Buffer.from(token, 'base64url');
   Buffer.from(tenantId.replace(/-/g, ''), 'hex').copy(bytes, 0);
@@ -332,7 +291,6 @@ describe('isolation: cross-tenant', () => {
   let svc: RunningService;
   let ctx: Ctx;
 
-  /** A gym with an owner session, an ordinary role, and an employee who holds it and one direct grant. */
   async function party(): Promise<Party> {
     const g = await svc.activatedOwner();
     const session = await svc.session(g, g.secret);
@@ -349,7 +307,6 @@ describe('isolation: cross-tenant', () => {
     return { ...g, session, roleId, employeeId, clientId };
   }
 
-  /** Every row of B's, in every tenant-scoped table and both outboxes. */
   async function snapshot(tenantId: string): Promise<string> {
     const tables = [...TENANT_SCOPED, 'outbox', 'delivery_outbox'];
     const parts: unknown[] = [];
@@ -368,7 +325,6 @@ describe('isolation: cross-tenant', () => {
 
   const served = servedRoutes([...API_CONTROLLERS, ...OPERATOR_CONTROLLERS]);
 
-  // The control for the comparison itself: a change to any of B's rows shows.
   it("the snapshot sees a change to gym B's rows", async () => {
     const before = await snapshot(ctx.b.tenant.tenantId);
     await svc.owner.query('UPDATE credentials SET failed_attempts = failed_attempts + 1 WHERE tenant_id = $1', [ctx.b.tenant.tenantId]);

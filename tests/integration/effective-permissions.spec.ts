@@ -5,10 +5,6 @@ import { CatalogService } from '../../src/permissions/catalog.service';
 import { EffectivePermissionsService } from '../../src/permissions/effective-permissions.service';
 import { appTransactions, inTenant, ownerUrl, rawClient } from '../support/db';
 
-/**
- * Resolution is SQL over row-level-secured tables, so it is tested
- * against PostgreSQL rather than a mock of it.
- */
 describe('effective permissions', () => {
   let owner: Client;
   let db: TenantTransaction;
@@ -116,7 +112,7 @@ describe('effective permissions', () => {
     const staff = randomUUID();
     await assign(staff, await role([], { protected: true }));
     const all = await catalog.all();
-    expect(all).toHaveLength(41); // 27 + Membership & Billing five + activity.read + subscription.read/manage + client_access.write + Scheduling five
+    expect(all).toHaveLength(41);
     await expect(resolve(staff)).resolves.toEqual([...all].sort());
   });
 

@@ -4,10 +4,8 @@ import { DataSource } from 'typeorm';
 import { dataSourceOptions } from '../../src/database/data-source.options';
 import { TenantTransaction } from '../../src/database/tenant-transaction.service';
 
-/** Password migration 001 gives `auth_app` in tests. Never a real one. */
 export const TEST_APP_PASSWORD = 'app_password_for_tests_only';
 
-/** The owner URL with the restricted application role swapped in. */
 export function appUrlFrom(ownerUrl: string): string {
   const url = new URL(ownerUrl);
   url.username = 'auth_app';
@@ -25,24 +23,17 @@ export function appUrl(): string {
   return process.env.TEST_APP_DB_URL ?? appUrlFrom(ownerUrl());
 }
 
-/** TenantTransaction over the application role, for a test that runs one service class without the app. */
 export async function appTransactions(): Promise<{ db: TenantTransaction; close: () => Promise<void> }> {
   const dataSource = await new DataSource(dataSourceOptions(appUrl())).initialize();
   return { db: new TenantTransaction(dataSource), close: () => dataSource.destroy() };
 }
 
-/**
- * A raw `pg` client, bypassing src/persistence entirely. The isolation tests
- * use it on purpose: if isolation depended on application code, these would
- * see data.
- */
 export async function rawClient(url: string): Promise<Client> {
   const client = new Client({ connectionString: url });
   await client.connect();
   return client;
 }
 
-/** Runs statements as `role` with the tenant set, the way the app would. */
 export async function inTenant<T>(
   client: Client,
   tenantId: string | null,
@@ -60,7 +51,6 @@ export async function inTenant<T>(
   }
 }
 
-/** The seven tenant-scoped tables (data-model.md). */
 export const TENANT_SCOPED = [
   'roles',
   'role_permissions',
@@ -71,10 +61,6 @@ export const TENANT_SCOPED = [
   'secret_capabilities',
 ] as const;
 
-/**
- * One row in every tenant-scoped table for `tenantId`, written as the owner
- * with the tenant set - so it works whether or not the owner is a superuser.
- */
 export async function seedTenant(owner: Client, tenantId: string): Promise<SeededTenant> {
   const ids = {
     roleId: randomUUID(),
@@ -129,7 +115,6 @@ export interface SeededTenant {
   credentialId: string;
 }
 
-/** A random 32-byte value, the shape of a stored token hash. */
 function digest(): Buffer {
   return createHash('sha256').update(randomUUID()).digest();
 }

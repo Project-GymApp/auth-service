@@ -3,10 +3,6 @@ import { RequiresPermission } from '../common/guards/permission.guard';
 import type { AuthenticatedRequest } from '../common/interfaces/authenticated-request.interface';
 import { AssignmentsService } from './assignments.service';
 
-/**
- * Assigning roles and granting permissions to an employee. `PUT` is
- * idempotent; `DELETE` is an unassignment recorded, never a deletion.
- */
 @Controller('api/v1/staff')
 export class AssignmentsController {
   constructor(private readonly assignments: AssignmentsService) {}

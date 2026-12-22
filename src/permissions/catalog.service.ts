@@ -4,15 +4,6 @@ import { Logger, errorCode } from '../observability/logging';
 import { Permission } from './entities/permission.entity';
 import type { CatalogEntry } from './interfaces/catalog-entry.interface';
 
-/**
- * The permission catalog, read once and cached. It changes
- * only by migration, so a restart is the refresh. Loaded on start when the
- * database is up, otherwise on first use - the service starts with its
- * database down and reports not ready until it returns.
- *
- * Read-only by grant: the application role holds SELECT and nothing else on
- * `permissions`, so no tenant operation can alter it.
- */
 @Injectable()
 export class CatalogService implements OnApplicationBootstrap {
   private entries?: readonly CatalogEntry[];
@@ -20,8 +11,6 @@ export class CatalogService implements OnApplicationBootstrap {
   constructor(private readonly db: TenantTransaction) {}
 
   async onApplicationBootstrap(): Promise<void> {
-    // A database down at start is not fatal: readiness reports it and the
-    // catalog loads on first use.
     await this.refresh().catch((err) => new Logger('catalog').warn('catalog not loaded at start', { failureClass: errorCode(err) }));
   }
 
@@ -45,13 +34,11 @@ export class CatalogService implements OnApplicationBootstrap {
     return (await this.all()).includes(code);
   }
 
-  /** The codes of `ids`, in catalog order; ids not in the catalog are skipped. */
   async codes(ids: Iterable<string>): Promise<string[]> {
     const wanted = new Set(ids);
     return (await this.list()).filter((e) => wanted.has(e.id)).map((e) => e.code);
   }
 
-  /** The ids of `codes`, or the codes that are not in the catalog. */
   async resolve(codes: readonly string[]): Promise<{ ids: string[]; unknown: string[] }> {
     const byCode = new Map((await this.list()).map((e) => [e.code, e.id]));
     const unknown = codes.filter((c) => !byCode.has(c));

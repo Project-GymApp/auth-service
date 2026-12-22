@@ -19,26 +19,10 @@ import { RefreshTokenRecord } from './entities/refresh-token.entity';
 import type { SessionSubject } from './interfaces/session-subject.interface';
 import type { TokenPair } from './interfaces/token-pair.interface';
 
-/**
- * Sessions: issuance, renewal and sign-out.
- *
- * A refresh token is stored as its SHA-256 and carries its tenant as a
- * prefix, so renewal can scope its lookup under row-level security before
- * any session exists. A staff session's 12 hours run from sign-in: a successor
- * inherits its predecessor's expiry, so renewal cannot outlast the shift. A
- * client session's window slides instead: each renewal starts a fresh 30 days,
- * so a client who uses the portal stays in (013 R-906).
- */
-
 export function cannotRenew(): ApiError {
   return new ApiError(401, 'invalid-refresh-token', 'Session cannot be renewed');
 }
 
-/**
- * Revokes every unrevoked refresh token `by` selects, within the tenant the
- * transaction is scoped to. Each row says whether it had not yet expired: only those were live sessions, worth a notice.
- * `live` is the database's clock, as everywhere expiry is judged.
- */
 export async function revokeRefreshTokens(
   em: EntityManager,
   by: { staffId: string } | { clientId: string } | { tokenHash: Buffer } | { issuedAt: FindOperator<Date> },
@@ -54,7 +38,6 @@ export async function revokeRefreshTokens(
   return raw as Array<{ staffId: string | null; clientId: string | null; live: boolean }>;
 }
 
-/** Every session of a person, whichever profile it was opened as - a new secret or address ends them all. */
 export async function revokeAllOf(
   em: EntityManager,
   person: { staffId: string | null; clientId: string | null },
@@ -87,13 +70,6 @@ export class SessionsService {
     };
   }
 
-  /**
-   * Inside the caller's transaction: resolve permissions, store a refresh
-   * token expiring at `expiresAt` (staff, new: now + shift; staff, rotated:
-   * inherited; client: always now + window), and sign the access token.
-   * Permissions are resolved here and only here and at renewal; a client
-   * session has none to resolve.
-   */
   async issue(em: EntityManager, subject: SessionSubject, expiresAt?: Date): Promise<TokenPair> {
     const refreshToken = newRefreshToken(subject.tenantId);
     let accessToken: string;
@@ -118,12 +94,6 @@ export class SessionsService {
     return { accessToken, refreshToken, expiresIn: this.lifetimes.accessSeconds };
   }
 
-  /**
-   * Renewal: find, check People and Organization BEFORE rotating - an outage
-   * must not consume the person's token - then rotate under a row lock, the
-   * token re-checked once the lock is held, so concurrent renewals of one
-   * token yield exactly one winner.
-   */
   async renew(token: RefreshToken): Promise<TokenPair> {
     const tenantId = splitTenant(token);
     try {
@@ -141,8 +111,6 @@ export class SessionsService {
           .where('t.tokenHash = :hash AND t.revokedAt IS NULL AND t.expiresAt > now()', { hash: sha256(token) })
           .getRawOne<{ id: string; staffId: string | null; clientId: string | null; userId: string | null }>();
       });
-      // No credential left, or none for this profile: the employee was
-      // deactivated, or the client's access withdrawn.
       if (!found?.userId) throw cannotRenew();
       const userId = found.userId;
 
@@ -153,14 +121,12 @@ export class SessionsService {
           : this.people.staffActive(tenantId, found.staffId!).then((s) => s.found && s.active);
         [profileActive, tenant] = await Promise.all([profile, this.organization.status(tenantId)]);
       } catch (err) {
-        // Fail closed, and leave the token for when they return.
         if (err instanceof DependencyUnavailable) throw Object.assign(cannotRenew(), { dependency: true });
         throw err;
       }
       if (!profileActive || !tenant?.usable) throw cannotRenew();
 
       const pair = await this.db.run(tenantId, async (em) => {
-        // A concurrent renewal holding the lock rotates first; this one then finds nothing.
         const live = await em
           .createQueryBuilder(RefreshTokenRecord, 't')
           .where('t.id = :id AND t.revokedAt IS NULL AND t.expiresAt > now()', { id: found.id })
@@ -181,17 +147,12 @@ export class SessionsService {
     }
   }
 
-  /**
-   * Sign-out retires the presented token. The answer is the same
-   * whether or not it was live; the notice is written only when it was.
-   */
   async signOut(token: RefreshToken): Promise<void> {
     const tenantId = splitTenant(token);
     if (!tenantId) return;
     setContextTenant(tenantId);
     await this.db.run(tenantId, async (em) => {
       const [revoked] = await revokeRefreshTokens(em, { tokenHash: sha256(token) }, 'SIGNED_OUT');
-      // A client's sign-out is theirs alone to know; Audit records staff sessions.
       if (revoked?.live && revoked.staffId) {
         await this.outbox.notice(em, {
           tenantId,

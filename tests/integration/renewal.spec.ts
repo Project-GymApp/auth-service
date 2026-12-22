@@ -2,9 +2,6 @@ import { createHash } from 'node:crypto';
 import { Secret } from '../../src/common/sensitive/secret';
 import { RunningService, type Gym } from '../support/service';
 
-/**
- * Renewal.
- */
 describe('renewal', () => {
   let svc: RunningService;
   let owner: Gym & { secret: string };
@@ -27,7 +24,6 @@ describe('renewal', () => {
   const expiryOf = async (token: string) =>
     (await svc.owner.query('SELECT expires_at FROM refresh_tokens WHERE token_hash = $1', [hash(token)])).rows[0].expires_at as Date;
 
-  /** A receptionist with a set secret and nothing granted. */
   async function receptionist(): Promise<Gym & { secret: string }> {
     const person = svc.stubs.addStaff(owner.tenant.tenantId);
     const secret = `receptionist secret ${person.staffId}`;

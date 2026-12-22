@@ -12,18 +12,6 @@ import { Role } from '../roles/entities/role.entity';
 import { StaffRole } from '../staff/entities/staff-role.entity';
 import { CredentialsService } from '../sign-in/credentials.service';
 
-/**
- * Provisioning step 4.
- *
- * People and Organization are asked first, outside any
- * transaction. Then one transaction: credential, protected role, assignment -
- * each created or kept - a fresh activation capability that supersedes any
- * earlier one, and the ACTIVATION delivery request. A retry with the same
- * inputs reaches the same state with no duplicates and no error.
- *
- * The credential has no secret; none is accepted or returned. The
- * address and display name go only into the encrypted delivery request.
- */
 export const PROTECTED_ROLE_NAME = 'Dueño';
 
 interface OwnerRequest {
@@ -62,11 +50,8 @@ export class ProvisioningService {
     return this.db.run(req.tenantId, async (em) => {
       const credential = await this.credentials.ensureCredential(em, staff);
 
-      // The arbiter is the one-per-tenant index, so a retry keeps the existing
-      // role even if the gym has since renamed it.
       await em.createQueryBuilder().insert().into(Role).values({ tenantId: req.tenantId, name: PROTECTED_ROLE_NAME, protected: true }).orIgnore().execute();
       const role = await em.findOne(Role, { select: { id: true }, where: { protected: true } });
-      // Nothing went in and there is no protected role: an ordinary role already holds the name.
       if (!role) throw new Error('protected role name already taken by another role');
       const roleId = role.id;
 

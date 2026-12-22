@@ -4,12 +4,6 @@ import { SecretsHarness } from '../secrets/harness';
 import { RunningService, type Gym } from '../support/service';
 import type { StubPerson } from '../support/stubs';
 
-/**
- * 013 US7 (FR-026, FR-027, R-911): a client changes their own email. Asking
- * answers the same whatever the address; the old address signs in until the
- * link sent to the new one is followed, the new one after; a taken address is
- * refused only then, without naming who holds it.
- */
 describe('email change (013 US7)', () => {
   let svc: RunningService;
   let owner: Gym & { secret: string };
@@ -51,13 +45,10 @@ describe('email change (013 US7)', () => {
     expect(link).toMatchObject({ variables: { gymName: owner.tenant.name, gymSlug: owner.tenant.slug } });
     const [notice] = await sent('EMAIL_CHANGE_NOTICE', oldEmail);
     expect(notice.capability).toBeUndefined();
-    // The address rests sealed: not in clear in the capability row.
     const { rows } = await svc.owner.query(`SELECT pending_email FROM secret_capabilities WHERE occasion = 'EMAIL_CHANGE'`);
     expect(rows.some((r: { pending_email: Buffer }) => r.pending_email.includes(Buffer.from(newEmail)))).toBe(false);
 
-    // Not yet: the old address is still theirs.
     expect((await svc.signIn(asGym(person), secret)).status).toBe(200);
-    // An email-change link never sets a password.
     const asSecret = await svc.api('/api/v1/auth/secret', {
       method: 'POST',
       body: { tenantSlug: owner.tenant.slug, capability: link.capability, email: oldEmail, secret: 'taken over by the link' },
@@ -91,7 +82,6 @@ describe('email change (013 US7)', () => {
     const freeAsk = await ask(accessToken, free);
     expect([takenAsk.status, await takenAsk.text()]).toEqual([freeAsk.status, await freeAsk.text()]);
 
-    // The free request superseded the taken one; ask for the taken one again to follow its link.
     expect((await ask(accessToken, holder.email)).status).toBe(202);
     const links = await sent('EMAIL_CHANGE_CONFIRMATION', holder.email);
     const refused = await confirm(links[links.length - 1].capability!);
@@ -100,7 +90,7 @@ describe('email change (013 US7)', () => {
     expect(body).toContain('link-not-usable');
     expect(body).not.toContain(holder.email);
     expect(person.email).not.toBe(holder.email);
-    expect((await confirm(links[0].capability!)).status).toBe(410); // superseded: the same answer
+    expect((await confirm(links[0].capability!)).status).toBe(410);
     expect((await confirm('not-a-capability')).status).toBe(410);
   });
 

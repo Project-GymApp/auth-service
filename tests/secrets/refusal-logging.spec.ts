@@ -1,14 +1,6 @@
 import { RunningService, type Gym } from '../support/service';
 import { SecretsHarness } from './harness';
 
-/**
- * Every refused sign-in is logged with its tenant and its outcome,
- * and never with the submitted password, the stored hash, the address, or
- * any identifier of the person.
- *
- * And every recovery request is logged the same way: tenant and outcome, never
- * the address it named.
- */
 interface Line {
   scope?: string;
   message?: string;
@@ -17,7 +9,6 @@ interface Line {
   [k: string]: unknown;
 }
 
-/** Parses every JSON log line written to stdout, while the harness captures everything. */
 function captureLines(h: SecretsHarness): { lines: Line[]; release: () => void } {
   const lines: Line[] = [];
   const original = process.stdout.write.bind(process.stdout);
@@ -26,7 +17,6 @@ function captureLines(h: SecretsHarness): { lines: Line[]; release: () => void }
       try {
         lines.push(JSON.parse(text));
       } catch {
-        // not one of ours
       }
     }
     return (original as (...a: unknown[]) => boolean)(chunk, ...rest);
@@ -61,7 +51,6 @@ describe('secrets: refusal logging', () => {
       .rows.map((r) => r.password_hash);
 
     const attempts: Array<[string, Gym, string, string, string | undefined]> = [
-      // [expected outcome, gym, password, email, slug]
       ['wrong_secret', g, 'a wrong secret entirely', g.owner.email, undefined],
       ['unknown_person', g, g.secret, 'stranger-nobody@example.test', undefined],
       ['locked', locked, locked.secret, locked.owner.email, undefined],
@@ -86,7 +75,6 @@ describe('secrets: refusal logging', () => {
     const refusals = lines.filter((l) => l.scope === 'sign-in' && l.message === 'sign-in refused');
     expect(refusals.map((l) => l.outcome)).toEqual(attempts.map(([outcome]) => outcome));
     attempts.forEach(([outcome, gym], i) => {
-      // The tenant is known once the short code resolved; never invented when it did not.
       expect(refusals[i].tenantId).toBe(outcome === 'unknown_gym' ? undefined : gym.tenant.tenantId);
       expect(typeof refusals[i].correlationId).toBe('string');
     });
@@ -97,7 +85,6 @@ describe('secrets: refusal logging', () => {
     const g = await svc.activatedOwner();
     const client = svc.stubs.addStaff(g.tenant.tenantId, { staffId: null, staffStatus: null });
     const cases: Array<[string, string, string]> = [
-      // [expected outcome, email, slug]
       ['issued', g.owner.email, g.tenant.slug],
       ['unknown_person', 'stranger-somebody@example.test', g.tenant.slug],
       ['no_active_profile', client.email, g.tenant.slug],

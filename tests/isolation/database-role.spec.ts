@@ -1,16 +1,7 @@
 import type { Client } from 'pg';
 import { ownerUrl, rawClient } from '../support/db';
 
-/**
- * Ported from Organization's DatabaseRoleTest.
- *
- * Row-level security is only unbypassable while the application's role stays
- * powerless. Granting it BYPASSRLS would remove every isolation guarantee in
- * the service and break no functional test whatsoever. This is the guard -
- * and against a well-meaning DELETE grant on history.
- */
 const APP_ROLE = 'auth_app';
-// client_assertions: used-assertion ids, dropped once expired - not history (001 C21, migration 006).
 const DELETABLE = ['client_assertions', 'credentials', 'delivery_outbox'];
 
 describe('isolation: the application role', () => {

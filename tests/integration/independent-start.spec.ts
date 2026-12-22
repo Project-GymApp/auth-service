@@ -3,22 +3,14 @@ import { appUrl } from '../support/db';
 import { RunningService, boot, testEnv, urlOf } from '../support/service';
 import { waitFor } from '../support/wait';
 
-/**
- * This service starts and is ready with People,
- * Organization and the broker all down; roles and the catalog work, because
- * they need only its own database; recovery still answers 202. And a
- * delivery request written while the broker is away waits in
- * delivery_outbox, then goes out when it returns.
- */
 describe('independent start', () => {
   it('ready with every dependency but its database down; roles and catalog work; recovery answers 202', async () => {
-    const running = await boot(testEnv({ DATABASE_URL: appUrl() })); // broker unreachable: never throws
+    const running = await boot(testEnv({ DATABASE_URL: appUrl() }));
     const { w, l } = running;
     try {
       expect((await fetch(urlOf(l.management, '/health/ready'))).status).toBe(200);
       expect(w.broker.isConnected).toBe(false);
 
-      // A session from the keys alone: sign-in would need People, which is down.
       const token = await w.tokens.issue({
         tenantId: randomUUID(),
         userId: randomUUID(),
@@ -52,7 +44,6 @@ describe('independent start', () => {
     try {
       const g = await svc.activatedOwner();
       const t = g.tenant.tenantId;
-      // Every tenant's: a pass takes 100, and other suites leave theirs waiting.
       await svc.owner.query('DELETE FROM delivery_outbox');
 
       await svc.w.broker.stop();

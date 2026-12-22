@@ -1,11 +1,5 @@
 import { RunningService } from '../support/service';
 
-/**
- * After the threshold a credential stops
- * yielding verification attempts for the stated period - the right password
- * included - success resets the count, and the count lives in this service
- * and nowhere else.
- */
 describe('enumeration: lockout', () => {
   let svc: RunningService;
 
@@ -40,8 +34,8 @@ describe('enumeration: lockout', () => {
 
     const right = await svc.signIn(g, g.secret);
     expect(right.status).toBe(401);
-    expect(await strip(right)).toEqual(wrong); // indistinguishable from a wrong password
-    expect(await state(g.owner.staffId!)).toEqual(locked); // no attempt was counted against it
+    expect(await strip(right)).toEqual(wrong);
+    expect(await state(g.owner.staffId!)).toEqual(locked);
   });
 
   it('AS-7: a success after failures resets the count', async () => {
@@ -51,7 +45,6 @@ describe('enumeration: lockout', () => {
     expect((await state(g.owner.staffId!)).failed_attempts).toBe(2);
     expect((await svc.signIn(g, g.secret)).status).toBe(200);
     expect(await state(g.owner.staffId!)).toEqual({ failed_attempts: 0, locked_until: null });
-    // The run starts again from zero: two more failures do not lock.
     await svc.signIn(g, 'wrong secret three');
     await svc.signIn(g, 'wrong secret four');
     expect((await svc.signIn(g, g.secret)).status).toBe(200);

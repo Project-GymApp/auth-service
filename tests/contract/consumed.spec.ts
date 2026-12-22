@@ -7,13 +7,6 @@ import { PeopleClient } from '../../src/clients/people.client';
 import { EmailAddress } from '../../src/common/sensitive/email-address';
 import { Stubs } from '../support/stubs';
 
-/**
- * Consumer side of resolve-login, staff-active, tenant status (by id and by
- * short code) and tenant identity, pinned to their published versions: what
- * Auth sends - path, method, the
- * tenant where the contract puts it - and what it accepts back. A provider
- * change that breaks either fails here before it fails in production.
- */
 describe('contract: consumed calls', () => {
   let stubs: Stubs;
   let people: PeopleClient;

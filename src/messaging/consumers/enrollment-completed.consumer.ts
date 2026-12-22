@@ -6,13 +6,6 @@ import { EnrollmentCompletedPayloadDto } from '../dto/enrollment-completed-paylo
 import type { ConsumerOptions } from '../interfaces/consumer-options.interface';
 import { Consumer } from './consumer';
 
-/**
- * `billing.enrollment.completed` (013 R-908): a newly enrolled client is given
- * portal access with no actor. A client with access already, inactive, or
- * without an address is nothing to do, so a redelivery changes nothing.
- * ponytail: People and Organization are asked while the transaction is open;
- * split the handler if enrollments ever queue up behind slow calls.
- */
 export function enrollmentCompletedConsumer(broker: Broker, db: TenantTransaction, access: ClientAccessService, options?: ConsumerOptions) {
   return new Consumer(
     broker,

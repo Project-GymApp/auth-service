@@ -3,7 +3,6 @@ import { SignJWT } from 'jose';
 import { expectConforms } from '../support/openapi';
 import { RunningService, TOKEN_ENDPOINT_URL, testClient } from '../support/service';
 
-/** Owner provisioning on a service token: the service-token form of provisioning step 4, against openapi/auth.yaml. */
 const PATH = '/internal/v1/tenants/{tenantId}/owner';
 const ASSERTION_TYPE = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer';
 

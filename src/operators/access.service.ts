@@ -26,12 +26,6 @@ import type { OwnAccount } from './interfaces/own-account.interface';
 import { OperatorLinksService, linkNotUsable } from './operator-links.service';
 import { OperatorSessionsService } from './operator-sessions.service';
 
-/**
- * An operator's own access (015 R-1106): setting password and phone through the
- * invitation, recovering the password, and changing it from inside. Each acts
- * on exactly one person the request does not choose: the link's own operator,
- * or the session's.
- */
 const RECOVERIES_PER_ORIGIN_PER_HOUR = 20;
 const RECOVERIES_PER_OPERATOR_PER_HOUR = 3;
 
@@ -53,20 +47,17 @@ export class AccessService implements OnApplicationShutdown {
     private readonly metrics: Metrics,
   ) {}
 
-  /** The key an invitation offers: the same on every reload, until the link is used. */
   async enrolment(secret: Capability): Promise<Enrolment> {
     const { link, operator } = await this.db.system((em) => this.links.live(em, secret, 'INVITATION'));
     const key = this.totp.open(link.totpSecret!, link.id);
     return { name: operator.name, email: operator.email, key: this.totp.asText(key), uri: this.totp.uri(key, operator.email) };
   }
 
-  /** Password and a first code together, so nobody finishes with a phone that does not work. Already inside after it. */
   async set(req: { link: Capability; password: Secret; code: string }): Promise<EnteredSession> {
     const { link, operator } = await this.db.system((em) => this.links.live(em, req.link, 'INVITATION'));
     this.credentials.checkSecretBounds(req.password, 'password');
     const key = this.totp.open(link.totpSecret!, link.id);
     const step = this.totp.stepOf(key, req.code);
-    // Not an oracle: whoever holds an unused invitation already sees the key.
     if (step === null) throw new ApiError(422, 'code-not-valid', 'The code is not the one the phone shows', undefined, ['code']);
     const hash = await this.password.hash(req.password);
 
@@ -85,7 +76,6 @@ export class AccessService implements OnApplicationShutdown {
     return session;
   }
 
-  /** Never throws. `after` holds the work back until the 202 has been sent, so nothing here can change it. */
   recover(req: { email: EmailAddress; origin: string }, after: Promise<unknown>): void {
     const work = after
       .then(() => this.sendRecovery(req))
@@ -98,7 +88,6 @@ export class AccessService implements OnApplicationShutdown {
     this.inFlight.add(work);
   }
 
-  /** Resolves once every recovery started so far has finished. For tests and shutdown. */
   async drained(): Promise<void> {
     while (this.inFlight.size) await Promise.all([...this.inFlight]);
   }
@@ -107,7 +96,6 @@ export class AccessService implements OnApplicationShutdown {
     return this.drained();
   }
 
-  /** The password only. Every session ends, and entering still asks for the code. */
   async redeem(req: { link: Capability; password: Secret }): Promise<void> {
     const { link, operator } = await this.db.system((em) => this.links.live(em, req.link, 'RECOVERY'));
     this.credentials.checkSecretBounds(req.password, 'password');
@@ -124,7 +112,6 @@ export class AccessService implements OnApplicationShutdown {
     return { id: operator.id, name: operator.name, email: operator.email, session: { startedAt: session.createdAt, endsAt: session.endsAt } };
   }
 
-  /** A wrong current password counts towards the lock, so an open console cannot be used to guess it. */
   async changePassword(claims: OperatorClaims, req: { current: Secret; next: Secret }): Promise<void> {
     const { operator } = await this.current(claims);
     this.credentials.checkSecretBounds(req.next, 'newPassword');
@@ -148,7 +135,6 @@ export class AccessService implements OnApplicationShutdown {
     return current;
   }
 
-  /** False when the operator stopped being active, or their password changed, since it was read. */
   private async replacePassword(em: EntityManager, operator: Operator, hash: string, keepSession?: string): Promise<boolean> {
     const { affected } = await em.update(
       Operator,
@@ -171,7 +157,6 @@ export class AccessService implements OnApplicationShutdown {
   private async sendRecovery(req: { email: EmailAddress; origin: string }): Promise<string> {
     if (!this.recoveries.allow(req.origin)) return 'rate_limited_origin';
     return this.db.system(async (em) => {
-      // Locked, so two requests at once cannot both slip under the limit.
       const operator = await em.findOne(Operator, { where: { emailKey: emailKey(req.email.reveal()), state: 'ACTIVE' }, lock: { mode: 'pessimistic_write' } });
       if (!operator) return 'no_active_operator';
       const recent = await em.countBy(OperatorLink, { operatorId: operator.id, kind: 'RECOVERY', createdAt: MoreThan(new Date(Date.now() - 3_600_000)) });

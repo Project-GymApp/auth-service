@@ -24,21 +24,10 @@ import { appUrl, ownerUrl, rawClient } from './db';
 import { Stubs, type StubPerson, type StubTenant } from './stubs';
 import { waitFor } from './wait';
 
-/**
- * The whole service against the test PostgreSQL and RabbitMQ, with People and
- * Organization as contract stubs. The relay does NOT run on a timer here:
- * a test drains it when it wants, so it can read a delivery request before it
- * is published and deleted.
- */
 export const OPERATOR_CREDENTIAL = 'operator-credential-for-tests-0123456789';
 
-/** The token endpoint as callers name it: every client assertion's `aud`. */
 export const TOKEN_ENDPOINT_URL = 'http://auth-service:8083/internal/v1/oauth/token';
 
-/**
- * A registered calling service, `organization`, whose private key the tests
- * hold so they can sign client assertions. Generated once: 3072-bit RSA is slow.
- */
 let client: { id: string; kid: string; privateKey: KeyObject; publicPem: string } | undefined;
 export function testClient() {
   if (!client) {
@@ -54,9 +43,7 @@ export function testEnv(over: Record<string, string> = {}): NodeJS.ProcessEnv {
   writeFileSync(join(dir, 'k-1.pem'), pem);
   const clients = mkdtempSync(join(tmpdir(), 'auth-clients-'));
   writeFileSync(join(clients, `${testClient().id}.${testClient().kid}.pem`), testClient().publicPem);
-  // The same key also stands in for Platform Subscription, which calls owner provisioning.
   writeFileSync(join(clients, `platform-subscription.${testClient().kid}.pem`), testClient().publicPem);
-  // And for Scheduling and Catalog, whose grants 014 added.
   writeFileSync(join(clients, `scheduling.${testClient().kid}.pem`), testClient().publicPem);
   writeFileSync(join(clients, `catalog.${testClient().kid}.pem`), testClient().publicPem);
   return {
@@ -84,7 +71,6 @@ export interface Gym {
   owner: StubPerson;
 }
 
-/** The running service's providers a test reaches for directly. */
 export interface Handles {
   readonly broker: Broker;
   readonly db: TenantTransaction;
@@ -115,7 +101,6 @@ export function handles(core: INestApplicationContext, l: Listeners): Handles {
   };
 }
 
-/** Core and listeners on free ports, as main.ts starts them. */
 export async function boot(env: NodeJS.ProcessEnv, ports = { application: 0, operator: 0, management: 0 }) {
   const core = await createCore(env);
   const l = await serve(core, ports);
@@ -135,7 +120,6 @@ export class RunningService {
 
   w: Handles;
 
-  /** `prepareKeys` may add files to the signing-keys directory before the keys load. */
   static async start(over: Record<string, string> = {}, prepareKeys?: (dir: string) => void): Promise<RunningService> {
     const stubs = await Stubs.start();
     const env = testEnv({
@@ -144,7 +128,6 @@ export class RunningService {
       PEOPLE_BASE_URL: stubs.peopleUrl,
       ORGANIZATION_BASE_URL: stubs.organizationUrl,
       DEPENDENCY_TIMEOUT_MS: '300',
-      // An hour: in effect the relay never runs on its own; tests drain it.
       RELAY_INTERVAL_MS: '3600000',
       ...over,
     });
@@ -152,14 +135,10 @@ export class RunningService {
     const { core, l, w } = await boot(env);
     await waitFor(() => w.broker.isConnected, 10_000, 'broker');
     const svc = new RunningService(core, l, stubs, await rawClient(ownerUrl()), env);
-    // People and Organization refuse any caller without a service token this
-    // service signed - so every test proves its outbound calls carry one.
-    // Through svc.w, so a restart's reloaded keys are the ones checked.
     stubs.publicKey = (kid) => svc.w.keys.publicKey(kid);
     return svc;
   }
 
-  /** What this service runs with - a command run beside it takes the same. */
   get configuration(): NodeJS.ProcessEnv {
     return this.env;
   }
@@ -168,10 +147,6 @@ export class RunningService {
     return this.env.AUTH_SIGNING_KEYS_DIR!;
   }
 
-  /**
-   * A configuration deploy: stop, re-read configuration and keys, start again
-   * with the application on the SAME port, so a verifier keeps its JWKS URL.
-   */
   async restart(over: Record<string, string> = {}): Promise<void> {
     const port = (this.l.application.getHttpServer().address() as AddressInfo).port;
     await this.stopListening();
@@ -185,7 +160,6 @@ export class RunningService {
 
   private listening = true;
 
-  /** Closes the three listeners - this service becomes unreachable. Idempotent. */
   async stopListening(): Promise<void> {
     if (!this.listening) return;
     this.listening = false;
@@ -199,7 +173,6 @@ export class RunningService {
     await this.owner.end();
   }
 
-  /** A provisioned-to-step-3 gym: tenant in Organization, active owner in People. */
   gym(): Gym {
     const tenant = this.stubs.addTenant({ provisioningState: 'OWNER_PENDING' });
     return { tenant, owner: this.stubs.addStaff(tenant.tenantId) };
@@ -228,7 +201,6 @@ export class RunningService {
     });
   }
 
-  /** Delivery requests waiting for this tenant, decrypted - a privileged read only a test makes. */
   async pendingDeliveries(tenantId: string): Promise<DeliveryPayload[]> {
     const { rows } = await this.owner.query(
       'SELECT id, ciphertext, iv, auth_tag FROM delivery_outbox WHERE tenant_id = $1 ORDER BY occurred_at',
@@ -239,7 +211,6 @@ export class RunningService {
     );
   }
 
-  /** The capability in the newest ACTIVATION or PASSWORD_RECOVERY request for this tenant. */
   async latestCapability(tenantId: string): Promise<string> {
     const withCap = (await this.pendingDeliveries(tenantId)).filter((d) => d.capability);
     if (!withCap.length) throw new Error('no capability-bearing delivery request pending');
@@ -254,7 +225,6 @@ export class RunningService {
     return rows.map((r) => r.payload);
   }
 
-  /** Provision an owner and activate them with `secret`. */
   async activatedOwner(secret = `correct horse ${randomUUID()}`): Promise<Gym & { secret: string }> {
     const gym = this.gym();
     const res = await this.provisionOwner(gym);
@@ -265,7 +235,6 @@ export class RunningService {
       body: { tenantSlug: gym.tenant.slug, capability, email: gym.owner.email, secret },
     });
     if (redeemed.status !== 204) throw new Error(`redemption answered ${redeemed.status}`);
-    // Organization's step 5: the owner is recorded and the gym becomes usable.
     gym.tenant.provisioningState = 'COMPLETE';
     return { ...gym, secret };
   }
@@ -274,24 +243,20 @@ export class RunningService {
     return this.api('/api/v1/auth/sign-in', { method: 'POST', body: { tenantSlug, email, password } });
   }
 
-  /** Signs in and returns the pair, failing loudly if refused. */
   async session(gym: Gym, password: string): Promise<{ accessToken: string; refreshToken: string; expiresIn: number }> {
     const res = await this.signIn(gym, password);
     if (res.status !== 200) throw new Error(`sign-in answered ${res.status}`);
     return (await res.json()) as { accessToken: string; refreshToken: string; expiresIn: number };
   }
 
-  /** An access token for `gym`'s owner carrying exactly `perms` - for permission checks. */
   token(gym: Gym, perms: readonly string[]): Promise<string> {
     return this.w.tokens.issue({ tenantId: gym.tenant.tenantId, userId: gym.owner.userId, staffId: gym.owner.staffId!, perms });
   }
 
-  /** A call to the application port with a bearer token. */
   authed(token: string, path: string, init: { method?: string; body?: unknown } = {}): Promise<Response> {
     return this.api(path, { ...init, headers: { authorization: `Bearer ${token}` } });
   }
 
-  /** Another employee of `gym`, known to People, with a credential and `secret` already set. */
   async employee(gym: Gym, secret = `employee secret ${randomUUID()}`): Promise<Gym & { secret: string }> {
     const person = this.stubs.addStaff(gym.tenant.tenantId);
     await this.owner.query('INSERT INTO credentials (tenant_id, user_id, staff_id, password_hash) VALUES ($1, $2, $3, $4)', [
@@ -303,7 +268,6 @@ export class RunningService {
     return { tenant: gym.tenant, owner: person, secret };
   }
 
-  /** Requests recovery and waits for the work behind the 202 to finish. */
   async recover(gym: Gym, email = gym.owner.email, tenantSlug = gym.tenant.slug): Promise<Response> {
     const res = await this.api('/api/v1/auth/recovery', { method: 'POST', body: { tenantSlug, email } });
     await this.w.recovery.drained();

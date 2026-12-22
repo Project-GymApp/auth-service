@@ -5,10 +5,6 @@ import { type JWK, importJWK, jwtVerify } from 'jose';
 import { RunningService, urlOf } from '../support/service';
 import { expectConforms } from '../support/openapi';
 
-/**
- * The JWKS against openapi/auth.yaml: every key
- * present is published, cacheable for five minutes, and nothing private.
- */
 const PATH = '/internal/v1/.well-known/jwks.json';
 const PRIVATE_MEMBERS = ['d', 'p', 'q', 'dp', 'dq', 'qi', 'oth', 'k'];
 
@@ -16,7 +12,6 @@ describe('contract: JWKS', () => {
   let svc: RunningService;
 
   beforeAll(async () => {
-    // A second key, present but not signing: the first step of a rotation.
     svc = await RunningService.start({}, (dir) => {
       const pem = generateKeyPairSync('rsa', { modulusLength: 3072 }).privateKey.export({ type: 'pkcs8', format: 'pem' });
       writeFileSync(join(dir, 'k-2.pem'), pem);

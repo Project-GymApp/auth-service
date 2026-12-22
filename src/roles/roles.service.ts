@@ -11,20 +11,6 @@ import { CatalogService } from '../permissions/catalog.service';
 import { Role } from './entities/role.entity';
 import { RolePermission } from './entities/role-permission.entity';
 
-/**
- * Roles and their composition.
- *
- * - A role belongs to one gym; its name is unique there, case-insensitively.
- * - Composition draws only on the catalog. A recomposition inserts additions
- *   and soft-removes removals, so what a role granted at any moment stays
- *   answerable. Nothing is deleted: roles are deactivated.
- * - The protected owner-level role holds no composition rows - it is the whole
- *   catalog - and cannot be recomposed or deactivated. It can be renamed.
- * - Every mutation writes `auth.role.changed`.
- *
- * Everything runs in a tenant transaction for the session's gym, so another gym's
- * role is simply not found: 404, never 403.
- */
 type Change = 'CREATED' | 'RENAMED' | 'RECOMPOSED' | 'DEACTIVATED' | 'REACTIVATED';
 
 export function protectedRole(rule: string): ApiError {
@@ -69,7 +55,6 @@ export class RolesService {
     });
   }
 
-  /** Rename and/or describe. Allowed on the protected role. */
   async update(session: Session, roleId: string, input: { name?: string; description?: string | null }): Promise<RoleView> {
     return this.db.run(session.tenantId, async (em) => {
       const role = await this.find(em, roleId, true);
@@ -117,7 +102,6 @@ export class RolesService {
     });
   }
 
-  /** The role, or 404 - unknown and another gym's alike. `lock` takes the row for update. */
   async find(em: EntityManager, roleId: string, lock = false): Promise<Role> {
     if (!isUUID(roleId, 'loose')) throw ApiError.notFound();
     const role = await em.findOne(Role, { where: { id: roleId }, lock: lock ? { mode: 'pessimistic_write' } : undefined });

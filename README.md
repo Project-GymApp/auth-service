@@ -75,8 +75,8 @@ Every unit of work runs through `TenantTransaction`: `run(tenantId, em => ...)` 
 whose first statement fixes the gym (`set_config('virtue.tenant_id', ..., true)`); `system(em => ...)`
 fixes none, so it reaches only `outbox`, `delivery_outbox` and `permissions`. Repositories and query
 builders come only from that `em`; nothing injects a repository or touches `DataSource` outside
-`src/database/` (`tests/architecture/db-access.spec.ts`). Hand-written SQL remains in two places,
-each commented: readiness and effective permissions. Renewal rotates under a row lock
+`src/database/` (`tests/architecture/db-access.spec.ts`). Hand-written SQL remains in two places:
+readiness and effective permissions. Renewal rotates under a row lock
 (`pessimistic_write`); the relay picks with `skip_locked`.
 
 `pnpm migrate` runs the TypeORM migrations in `src/database/migrations/` as the owner, each carrying
@@ -98,6 +98,23 @@ A change that introduces any of these is wrong, however convenient:
    `tests/integration/roles.spec.ts` shows the catalog is read-only down to the database grant.
 5. **A second ORM, an injected repository, a cache, Redis, a job library or a processed-events
    table.** ESLint refuses the imports.
+
+## Reasons the code does not show
+
+The code carries no comments (constitution, Principle X). What a change here could break without noticing:
+
+- **Every sign-in refusal costs the same.** Exactly one Argon2 verification per request, against the stored hash or a decoy made at startup with the same options, and never before a fixed floor (`REFUSAL_FLOOR_MS`). A path slower than the floor is not hidden: raise it if `tests/enumeration` drifts.
+- **Recovery runs after its `202` is sent,** so the answer is identical in content, status and time whether or not the address is registered.
+- **The credential row is locked before counting** recovery requests, and the role row before counting holders of the protected role: two requests at once cannot both slip under the limit, nor remove the last two holders.
+- **Renewal asks People and Organization before rotating,** so an outage does not consume the person's token. The token is checked again once the row lock is held: concurrent renewals have one winner.
+- **Wrong current passwords count towards the lockout** when changing a password, so a stolen session cannot be used to guess it.
+- **Redeeming a link also requires the person's address.** A forwarded link alone is not enough. Of two redemptions at once, one wins.
+- **Without the replay check no service token is issued.** Each client assertion's `jti` is kept until it expires.
+- **Whoever changes an operator is checked again under one lock and is never the one affected,** so an active operator always remains without counting them.
+- **The operator port refuses any request carrying an `Authorization` header.** Its own credential is compared by hash, in constant time.
+- **The outbox relay takes the rows with fewest attempts first.** One sealed under a retired key never succeeds and must not hold back new ones.
+- **Secret material lives only in the redacting types** (`src/common/sensitive/`); reaching a value takes a call to `reveal()`.
+- **Known limits:** the per-origin recovery rate is in memory, per instance and reset by a deploy; People and Organization are asked while the enrolment consumer's transaction is open; nobody is told when a client also becomes staff.
 
 ## Local development
 

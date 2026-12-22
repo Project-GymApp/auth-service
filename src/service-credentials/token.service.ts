@@ -9,22 +9,6 @@ import { ClientRegistry } from './client-registry.service';
 import { GRANTS } from './grants';
 import { ClientAssertion } from './entities/client-assertion.entity';
 
-/**
- * OAuth 2.0 client credentials with a private_key_jwt assertion (RFC 6749
- * §4.4, RFC 7523).
- *
- *   grant type and assertion type -> 400 invalid_request / unsupported_grant_type
- *   assertion: known client and kid, RS256 signature, iss = sub = client,
- *     aud = this endpoint, unexpired, iat-to-exp at most 60 s, a jti
- *                                  -> otherwise 401 invalid_client
- *   jti not seen before             -> otherwise 401 invalid_client (replay)
- *   audience and every scope in the grants table for this client
- *                                  -> otherwise 403 invalid_scope
- *
- * Answers are RFC 6749's shape, not the platform's problem details, so
- * standard clients - Spring Security's in Organization and People - work
- * unchanged.
- */
 export const ASSERTION_TYPE = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer';
 const MAX_ASSERTION_LIFETIME_S = 60;
 const CLOCK_SKEW_S = 30;
@@ -66,14 +50,12 @@ export class TokenService {
     try {
       fresh = await this.firstUse(client.id, client.jti, client.exp);
     } catch (err) {
-      // Without the replay check there is no answer to give safely.
       this.log.warn('token refused: replay store unavailable', { failureClass: errorCode(err) });
       return refuse(503, 'temporarily_unavailable');
     }
     if (!fresh) return this.refused(client.id, 401, 'invalid_client', 'assertion replayed');
 
     const grant = GRANTS.find((g) => g.client === client.id && g.audience === audience);
-    // Absent or blank means every scope the table gives this caller here.
     const asked = field('scope')?.split(' ').filter(Boolean);
     const requested = asked?.length ? asked : (grant?.scopes ?? []);
     if (!grant || !requested.length || !requested.every((s) => grant.scopes.includes(s))) {
@@ -85,7 +67,6 @@ export class TokenService {
     return { status: 200, body: { access_token: token, token_type: 'Bearer', expires_in: expiresIn, scope: requested.join(' ') } };
   }
 
-  /** The client the assertion proves, or undefined. Nothing about why reaches the caller. */
   private async authenticate(assertion: string): Promise<{ id: string; jti: string; exp: number } | undefined> {
     let kid: string | undefined;
     let claimed: string | undefined;
@@ -107,7 +88,6 @@ export class TokenService {
         requiredClaims: ['iat', 'exp', 'jti'],
       });
       if (payload.exp! - payload.iat! > MAX_ASSERTION_LIFETIME_S) return this.unknown('assertion lifetime over 60 s', claimed);
-      // Caller-chosen and stored: bounded, so it cannot fail the insert and turn a refusal into a 503.
       if (payload.jti!.length > 128) return this.unknown('jti too long', claimed);
       return { id: claimed, jti: payload.jti!, exp: payload.exp! };
     } catch (err) {
@@ -115,11 +95,9 @@ export class TokenService {
     }
   }
 
-  /** Records the jti until it expires. False when it was already recorded: a replay. */
   private firstUse(client: string, jti: string, exp: number): Promise<boolean> {
     return this.db.system(async (em) => {
       await em.createQueryBuilder().delete().from(ClientAssertion).where('expires_at < now()').execute();
-      // A jti already recorded is turned away by the primary key; only a first use returns a row.
       const { raw } = await em
         .createQueryBuilder()
         .insert()

@@ -2,13 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { RunningService } from '../support/service';
 import { servedRoutes } from '../support/routes';
 
-/**
- * 015 FR-023: an operator of Virtue is nobody in a gym. Their token is refused
- * with 401 on every route of the gyms' port that takes a staff session, a
- * client session, either, or a service token. Checked against the served
- * routes, so one added later is covered without editing this file.
- */
-/** Open to anyone: they precede a session, or carry their own proof in the body. */
 const NO_SESSION = [
   'post /api/v1/auth/sign-in',
   'post /api/v1/auth/refresh',

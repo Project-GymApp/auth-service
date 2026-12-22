@@ -14,13 +14,8 @@ import { DeliveryOutboxService } from './messaging/delivery-outbox.service';
 import { OutboxService } from './messaging/outbox.service';
 import { Metrics } from './observability/metrics';
 
-/** What feature modules may inject from the core. */
 const SHARED = [ConfigService, Metrics, SigningKeys, SessionTokens, ServiceTokens, OperatorTokens, Totp, OutboxCipher, PasswordService, PeopleClient, OrganizationClient, DeliveryOutboxService, OutboxService, TenantTransaction];
 
-/**
- * The core's instances, handed to a listener's container as values. Global,
- * so feature modules inject them as if they had imported the core.
- */
 @Module({})
 export class SharedModule {
   static from(core: INestApplicationContext): DynamicModule {

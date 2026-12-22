@@ -3,11 +3,6 @@ import { Secret } from '../../src/common/sensitive/secret';
 import { RunningService, type Gym } from '../support/service';
 import type { StubPerson } from '../support/stubs';
 
-/**
- * 013 US4: a client with portal access recovers a forgotten password exactly
- * as staff do (004 FR-014): same request, same 202 whoever asks, a link only
- * to someone whose profile is active and who holds a credential.
- */
 describe('client recovery (013 US4)', () => {
   let svc: RunningService;
   let owner: Gym & { secret: string };
@@ -74,7 +69,7 @@ describe('client recovery (013 US4)', () => {
     const change = (token: string, email: string, currentSecret = old) =>
       svc.authed(token, '/api/v1/auth/secret/change', { method: 'POST', body: { currentSecret, newSecret: 'the client changed secret', email } });
 
-    expect((await change(here.accessToken, owner.owner.email)).status).toBe(401); // another person's address
+    expect((await change(here.accessToken, owner.owner.email)).status).toBe(401);
     expect((await change(here.accessToken, person.email, 'not the current one')).status).toBe(401);
 
     const changed = await change(here.accessToken, person.email);

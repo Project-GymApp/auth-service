@@ -6,15 +6,6 @@ import { DeliveryOutbox } from './entities/delivery-outbox.entity';
 import type { DeliveryPayload } from './interfaces/delivery-payload.interface';
 import type { DeliveryRequest } from './interfaces/delivery-request.interface';
 
-/**
- * Writes a delivery request for Notification into `delivery_outbox`, inside
- * the caller's transaction.
- *
- * Address, variables and capability are sealed together; the row holds only
- * ciphertext. `not_after` is the capability's expiry - an undeliverable row
- * dies with the secret it carries - or now + the ceiling for a request with
- * no capability, so an address never waits indefinitely.
- */
 export class DeliveryOutboxService {
   constructor(
     private readonly cipher: OutboxCipher,

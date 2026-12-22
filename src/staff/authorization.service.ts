@@ -13,15 +13,6 @@ import { Credential } from '../sign-in/entities/credential.entity';
 import { StaffPermission } from './entities/staff-permission.entity';
 import { StaffRole } from './entities/staff-role.entity';
 
-/**
- * The authorization view - why an employee can do what they can.
- *
- * Administrative display only. No service may use it to authorize a request: sessions carry their permissions, verified locally.
- *
- * Needs only this service's database. An employee this gym holds
- * nothing about - no credential, and no assignment or grant, live or removed -
- * is not found, which is also exactly what another gym's employee looks like.
- */
 @Injectable()
 export class AuthorizationService {
   constructor(
@@ -52,8 +43,6 @@ async function authorizationView(
       (await em.exists(StaffPermission, { where: { staffId: staff } }));
     if (!known) throw ApiError.notFound();
 
-    // Only ACTIVE roles grant anything, so only they are listed: the union of
-    // what is shown is exactly `effective`.
     const roles = await em
       .createQueryBuilder(Role, 'r')
       .innerJoin(StaffRole, 'sr', 'sr.tenantId = r.tenantId AND sr.roleId = r.id')
@@ -74,7 +63,6 @@ async function authorizationView(
           roleId: r.id,
           roleName: r.name,
           protected: r.protected,
-          // The protected role holds no composition rows; it is the whole catalog.
           permissions: r.protected ? all : await codesOf(r.id),
         })),
       ),

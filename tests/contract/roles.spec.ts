@@ -2,9 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { RunningService, type Gym } from '../support/service';
 import { expectConforms } from '../support/openapi';
 
-/**
- * Tenant-facing administration and its refusals against openapi/auth.yaml.
- */
 describe('contract: roles, assignments and the catalog', () => {
   let svc: RunningService;
   let gym: Gym & { secret: string };
@@ -34,7 +31,7 @@ describe('contract: roles, assignments and the catalog', () => {
       const res = await svc.authed(await svc.token(gym, []), '/api/v1/permissions');
       expect(res.status).toBe(200);
       const body = (await expectConforms(res, 'get', '/api/v1/permissions')) as { items: Array<{ code: string }> };
-      expect(body.items).toHaveLength(41); // 27 + Membership & Billing five + activity.read + subscription.read/manage + client_access.write + Scheduling five
+      expect(body.items).toHaveLength(41);
     });
 
     it('401 without a session', async () => {

@@ -4,16 +4,6 @@ import { basename, join } from 'node:path';
 import { exportJWK, type JWK } from 'jose';
 import type { SigningKey } from './interfaces/signing-key.interface';
 
-/**
- * Signing keys: every `<kid>.pem` in AUTH_SIGNING_KEYS_DIR is
- * loaded and published; AUTH_SIGNING_KID names the one that signs.
- *
- * Rotation is three configuration deploys and no code: add a key (published,
- * not signing), make it the signer, remove the old one.
- *
- * Start fails - loudly, naming the file, never its content - on a signer that
- * is absent, a key that is not RSA, or one under 3072 bits.
- */
 export const MIN_MODULUS_BITS = 3072;
 const KID = /^[A-Za-z0-9._-]+$/;
 
@@ -35,7 +25,6 @@ export class SigningKeys {
     return new SigningKeys(keys, signer);
   }
 
-  /** For tests: keys held in memory. */
   static fromPems(pems: Record<string, string>, signingKid: string): SigningKeys {
     const keys = new Map(Object.entries(pems).map(([kid, pem]) => [kid, SigningKeys.fromPem(kid, pem)]));
     const signer = keys.get(signingKid);
@@ -60,7 +49,6 @@ export class SigningKeys {
     return this.keys.get(kid)?.publicKey;
   }
 
-  /** The JWKS: the public half of every key present, signer or not. */
   async jwks(): Promise<{ keys: JWK[] }> {
     const keys: JWK[] = [];
     for (const k of this.keys.values()) {

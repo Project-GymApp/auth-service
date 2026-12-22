@@ -2,12 +2,6 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { Client } from 'pg';
 import { type SeededTenant, TENANT_SCOPED, appUrl, inTenant, ownerUrl, rawClient, seedTenant } from '../support/db';
 
-/**
- * Ported from Organization's RlsWriteGuardTest.
- *
- * A read-only policy passes every read test and still lets one tenant plant
- * rows in another. WITH CHECK is what stops it.
- */
 const RLS_VIOLATION = '42501';
 
 describe('isolation: cross-tenant writes are refused', () => {
@@ -31,7 +25,6 @@ describe('isolation: cross-tenant writes are refused', () => {
     await owner.end();
   });
 
-  /** An INSERT into `table` claiming tenant A, references taken from A. */
   const insertForA: Record<(typeof TENANT_SCOPED)[number], () => [string, unknown[]]> = {
     roles: () => ['INSERT INTO roles (tenant_id, name) VALUES ($1, $2)', [a.tenantId, `x-${randomUUID()}`]],
     role_permissions: () => [
@@ -82,8 +75,6 @@ describe('isolation: cross-tenant writes are refused', () => {
     expect(result.rowCount).toBe(0);
   });
 
-  // The control: the same insert succeeds for its own tenant, so the refusals
-  // above are the policy, not a malformed statement.
   it.each(TENANT_SCOPED)('%s: tenant A can INSERT its own row', async (table) => {
     const [sql, values] = insertForA[table]();
     await expect(inTenant(app, a.tenantId, () => app.query(sql, values))).resolves.toBeDefined();

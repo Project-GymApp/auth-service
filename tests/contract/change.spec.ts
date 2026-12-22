@@ -1,11 +1,6 @@
 import { RunningService, type Gym } from '../support/service';
 import { expectConforms } from '../support/openapi';
 
-/**
- * POST /api/v1/auth/secret/change against openapi/auth.yaml: 200 with a fresh pair; 401 without a session, with a wrong
- * current secret, or with an address that is not the caller's; 422 for a new
- * secret out of bounds; 503 when People or Organization is down.
- */
 const PATH = '/api/v1/auth/secret/change';
 
 describe('contract: self-service change', () => {
@@ -48,7 +43,6 @@ describe('contract: self-service change', () => {
       expect(res.status).toBe(401);
       await expectConforms(res, 'post', PATH);
     }
-    // None of those changed anything: the original secret still signs in.
     expect((await svc.signIn(g, g.secret)).status).toBe(200);
   });
 

@@ -4,9 +4,6 @@ import { expectConforms } from '../support/openapi';
 import { activeOperator, bearer, callConsole, codeOf, enter, freshCode, invited, lastLink } from '../support/operators';
 import { AccessService } from '../../src/operators/access.service';
 
-/**
- * PUT /operator/v1/tenants/{tenantId}/owner against openapi/auth.yaml.
- */
 const PATH = '/operator/v1/tenants/{tenantId}/owner';
 
 describe('contract: provisioning step 4', () => {
@@ -134,7 +131,6 @@ describe('contract: provisioning step 4', () => {
   });
 });
 
-/** The console's routes against the same document (015 contracts/operator-identity-api.md). */
 describe('contract: the console\'s entrance', () => {
   let svc: RunningService;
   beforeAll(async () => (svc = await RunningService.start()));

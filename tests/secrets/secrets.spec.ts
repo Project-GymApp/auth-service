@@ -4,17 +4,7 @@ import { SecretsHarness } from './harness';
 import { RunningService } from '../support/service';
 import { SCENARIOS, REQUIRED_PATHS } from './scenarios';
 
-/**
- * Written before the code it guards.
- *
- * Every path in REQUIRED_PATHS - success AND every failure - must have a
- * scenario that runs it end to end and then proves no secret escaped. Until a
- * phase lands a path's scenario, that path's test FAILS. That is intended: a
- * missing scenario is an unproven path, and an unproven path is the one that
- * leaks.
- */
 describe('secrets: the harness catches a leak (positive control)', () => {
-  // Without this, a harness that searched nowhere would pass every scenario.
   it('finds a secret written to a log line', () => {
     const h = new SecretsHarness();
     h.watch('correct horse battery staple');
@@ -55,7 +45,6 @@ describe('secrets: every path is proven clean', () => {
 
   beforeAll(async () => {
     svc = await RunningService.start();
-    // A pass takes 100, and a reused database holds other runs' requests.
     await svc.owner.query('DELETE FROM delivery_outbox');
   });
 

@@ -3,10 +3,6 @@ import { Client } from 'pg';
 import { RunningService, type Gym } from '../support/service';
 import { appUrl } from '../support/db';
 
-/**
- * The owner-level role cannot be deactivated, reduced, or left without a holder; it can be
- * renamed and given to more people; the catalog growing extends it alone.
- */
 describe('the protected role', () => {
   let svc: RunningService;
   let gym: Gym & { secret: string };
@@ -119,13 +115,11 @@ describe('the protected role', () => {
     const ordinary = (await (await call('POST', '/api/v1/roles', { name: `Antes ${randomUUID().slice(0, 6)}`, permissions: ['clients.read'] })).json()) as {
       roleId: string;
     };
-    // Only these two gyms: suites running alongside add compositions of their own.
     const compositions = async () =>
       (await svc.owner.query('SELECT count(*)::int AS n FROM role_permissions WHERE tenant_id = ANY($1::uuid[])', [[gym.tenant.tenantId, other.tenant.tenantId]]))
         .rows[0].n as number;
     const before = await compositions();
 
-    // A migration adds one code; the service restarts to load it.
     const module = `reports_${randomUUID().slice(0, 6)}`;
     const code = `${module}.read`;
     await svc.owner.query("INSERT INTO permissions (code, module, name, description) VALUES ($1, $2, 'Reports', 'Read reports')", [code, module]);

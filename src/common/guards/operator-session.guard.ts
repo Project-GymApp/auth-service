@@ -4,10 +4,6 @@ import { ApiError } from '../errors/api-error';
 import type { OperatorRequest } from '../interfaces/operator-request.interface';
 import { OPERATOR_HEADER } from './operator.guard';
 
-/**
- * A person signed in to the console, and only that: the shared credential is no
- * second way to manage operators (015 R-1109), alone or beside a session.
- */
 @Injectable()
 export class OperatorSessionGuard implements CanActivate {
   constructor(private readonly tokens: OperatorTokens) {}

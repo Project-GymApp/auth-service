@@ -5,14 +5,6 @@ import type { Request } from 'express';
 import type { AppConfig } from '../../config/app-config';
 import { ApiError } from '../errors/api-error';
 
-/**
- * The operator guard. Mounted only on port 9083.
- *
- * A static credential in `X-Operator-Credential`, compared in constant time.
- * A request carrying ANY `Authorization` header is refused whatever it holds:
- * no staff session - not even an owner's with every permission - reaches
- * provisioning.
- */
 export const OPERATOR_HEADER = 'x-operator-credential';
 
 @Injectable()
@@ -29,7 +21,6 @@ export class OperatorGuard implements CanActivate {
     const req = context.switchToHttp().getRequest<Request>();
     if (req.header('authorization') !== undefined) throw ApiError.unauthorized();
     const presented = req.header(OPERATOR_HEADER);
-    // Hashing both sides makes the comparison constant-time whatever the length.
     if (!presented || !timingSafeEqual(digest(presented), this.expected)) throw ApiError.unauthorized();
     return true;
   }

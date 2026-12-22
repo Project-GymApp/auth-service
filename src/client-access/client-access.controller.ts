@@ -4,10 +4,6 @@ import type { AuthenticatedRequest } from '../common/interfaces/authenticated-re
 import { ClientAccessService } from './client-access.service';
 import type { PortalAccess } from './interfaces/portal-access.interface';
 
-/**
- * A client's portal access, for staff (013 contracts/staff-access.md). Posting
- * again is how the link is sent again; it never creates a second credential.
- */
 @Controller('api/v1/clients')
 export class ClientAccessController {
   constructor(private readonly access: ClientAccessService) {}

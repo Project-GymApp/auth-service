@@ -5,14 +5,6 @@ import type { EntityManager } from 'typeorm';
 import { Operator } from '../operators/entities/operator.entity';
 import { Credential } from './entities/credential.entity';
 
-/**
- * Lockout: `threshold` consecutive failures lock the
- * credential for `minutes`. A lock that has run out starts the count afresh.
- * A successful verification - or a secret set through a capability - resets
- * it. While locked, attempts are refused without being counted.
- *
- * An operator's account locks by the same rule and numbers (015 R-1102).
- */
 @Injectable()
 export class LockoutService {
   private readonly threshold: number;
@@ -27,12 +19,10 @@ export class LockoutService {
     return lockedUntil !== null && lockedUntil > now;
   }
 
-  /** Counts one failure. True when this failure is the one that locked it. */
   async recordFailure(em: EntityManager, id: string, account: typeof Credential | typeof Operator = Credential): Promise<boolean> {
     const credential = await em.findOne<Credential | Operator>(account, { where: { id }, lock: { mode: 'pessimistic_write' } });
     if (!credential || this.isLocked(credential.lockedUntil)) return false;
 
-    // A lock that has expired is history: this failure is the first of a new run.
     const failures = credential.lockedUntil ? 1 : credential.failedAttempts + 1;
     const locks = failures >= this.threshold;
     await em
@@ -49,7 +39,6 @@ export class LockoutService {
     return locks;
   }
 
-  /** A verified sign-in: the run of failures ends, and the time is recorded. */
   async recordSuccess(em: EntityManager, credentialId: string): Promise<void> {
     await em.update(
       Credential,

@@ -6,11 +6,6 @@ import { EmailAddress } from '../common/sensitive/email-address';
 import { ProvisionOwnerDto } from './dto/provision-owner.dto';
 import { ProvisioningService } from './provisioning.service';
 
-/**
- * Provisioning step 4 - port 9083 only, behind the operator credential, and
- * refused to any staff session. The response names no address and
- * carries no secret.
- */
 @Controller('operator/v1/tenants')
 @UseGuards(OperatorGuard)
 export class OwnerController {

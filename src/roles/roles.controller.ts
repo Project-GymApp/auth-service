@@ -9,10 +9,6 @@ import { UpdateRoleDto } from './dto/update-role.dto';
 import { RolesService } from './roles.service';
 import type { RoleView } from './interfaces/role-view.interface';
 
-/**
- * Roles and their composition. The gym is the session's; a role id from another gym is
- * not found.
- */
 @Controller('api/v1/roles')
 export class RolesController {
   constructor(private readonly roles: RolesService) {}

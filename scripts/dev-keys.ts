@@ -2,13 +2,6 @@ import { generateKeyPairSync } from 'node:crypto';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-/**
- * Writes a development signing key: keys/<kid>.pem, 3072-bit RSA (research
- * R-005). The kid is the file name. keys/ is gitignored.
- *
- *   pnpm dev:keys          # keys/dev-1.pem
- *   pnpm dev:keys dev-2    # a second key, for rehearsing rotation
- */
 const kid = process.argv[2] ?? 'dev-1';
 const dir = process.env.AUTH_SIGNING_KEYS_DIR ?? 'keys';
 const file = join(dir, `${kid}.pem`);

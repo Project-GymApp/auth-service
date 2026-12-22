@@ -4,15 +4,6 @@ import type { ServiceToken } from './interfaces/service-token.interface';
 import { ISSUER } from './session-token.service';
 import type { SigningKeys } from './signing-keys.service';
 
-/**
- * Service tokens. Signed by the same key as
- * sessions and published in the same JWKS, so a called service verifies
- * one locally exactly as it verifies a session - it never calls this service.
- *
- * Never interchangeable with a session: `typ: svc+jwt` and
- * `token_use: service`, and no `tenant`, `staff` or `perms`, which every
- * tenant-scoped API requires.
- */
 export const SERVICE_TOKEN_TTL_SECONDS = 300;
 
 export class ServiceTokens {

@@ -1,6 +1,5 @@
 import { Column, Entity, PrimaryColumn } from 'typeorm';
 
-/** `roles` (migration 003). A protected role cannot be made INACTIVE, enforced by the table. */
 @Entity('roles')
 export class Role {
   @PrimaryColumn('uuid', { default: () => 'gen_random_uuid()' }) id!: string;

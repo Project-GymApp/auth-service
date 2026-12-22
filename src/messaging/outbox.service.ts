@@ -5,14 +5,6 @@ import { outboundTraceparent } from '../observability/correlation';
 import { Outbox } from './entities/outbox.entity';
 import type { Notice } from './interfaces/notice.interface';
 
-/**
- * Writes a notice into `outbox` inside the caller's transaction, so it cannot
- * be lost once the change that caused it commits, and publishing can never
- * fail that change.
- *
- * The row's payload is the whole platform envelope; the relay publishes it as is.
- * Payloads carry identifiers only.
- */
 @Injectable()
 export class OutboxService {
   async notice(em: EntityManager, notice: Notice): Promise<string> {

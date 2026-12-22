@@ -1,12 +1,7 @@
-// The module object itself, not an import namespace: only it can be spied on.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const argon2 = require('argon2') as typeof import('argon2');
 import { RunningService } from '../support/service';
 
-/**
- * Sign-in behaviour behind the uniform 401: lockout, what success records, and exactly one Argon2 verification per
- * request.
- */
 describe('sign-in', () => {
   let svc: RunningService;
 
@@ -37,7 +32,6 @@ describe('sign-in', () => {
     expect(minutes).toBeGreaterThan(14.9);
     expect(minutes).toBeLessThanOrEqual(15);
 
-    // While locked: the right secret is refused, and attempts are not counted.
     expect((await svc.signIn(g, g.secret)).status).toBe(401);
     expect((await svc.signIn(g, 'still wrong while locked')).status).toBe(401);
     expect((await credential(g.owner.staffId!)).locked_until).toEqual(locked.locked_until);

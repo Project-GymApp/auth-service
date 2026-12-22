@@ -3,9 +3,6 @@ import { RunningService, type Gym } from '../support/service';
 import { expectConforms } from '../support/openapi';
 import { doc } from '../support/routes';
 
-/**
- * The authorization view - GET /api/v1/staff/{staffId}/authorization against openapi/auth.yaml.
- */
 const PATH = '/api/v1/staff/{staffId}/authorization';
 
 describe('contract: the authorization view', () => {
@@ -42,7 +39,7 @@ describe('contract: the authorization view', () => {
       direct: string[];
       effective: string[];
     };
-    expect(view.fromRoles.map((r) => r.roleId).sort()).toEqual([front.roleId, floor.roleId].sort()); // the inactive role grants nothing
+    expect(view.fromRoles.map((r) => r.roleId).sort()).toEqual([front.roleId, floor.roleId].sort());
     expect(view.fromRoles.find((r) => r.roleId === front.roleId)).toEqual({
       roleId: front.roleId,
       roleName: front.name,
@@ -51,7 +48,6 @@ describe('contract: the authorization view', () => {
     });
     expect(view.direct).toEqual(['branches.read', 'clients.read']);
     expect(view.effective).toEqual(['branches.read', 'clients.create', 'clients.read', 'staff.read']);
-    // The union shown is the union of what is listed.
     expect([...new Set([...view.fromRoles.flatMap((r) => r.permissions), ...view.direct])].sort()).toEqual(view.effective);
   });
 
@@ -66,7 +62,6 @@ describe('contract: the authorization view', () => {
   it("AS-3: another gym's employee, an unknown one and a malformed id are one 404", async () => {
     const other = await svc.activatedOwner();
     const otherOwner = (await svc.session(other, other.secret)).accessToken;
-    // The other gym's employee holds things there.
     await call('PUT', `/api/v1/staff/${other.owner.staffId}/permissions/clients.read`, undefined, otherOwner);
 
     const bodies: string[] = [];

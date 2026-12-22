@@ -2,12 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { RunningService, type Gym } from '../support/service';
 import { expectConforms } from '../support/openapi';
 
-/**
- * POST /api/v1/auth/secret against openapi/auth.yaml.
- *
- * Every refusal of the capability - used, expired, superseded, unknown, or the
- * address not its own person's - is one 401 with one body.
- */
 const PATH = '/api/v1/auth/secret';
 const SECRET = 'correct horse battery staple';
 
@@ -37,7 +31,6 @@ describe('contract: setting a secret through a capability', () => {
       body: { tenantSlug: g.tenant.slug, capability: g.capability, email: g.owner.email, secret: SECRET, ...over },
     });
 
-  /** A 401 body with the per-request fields removed, for comparison across cases. */
   async function refusal(res: Response): Promise<unknown> {
     expect(res.status).toBe(401);
     const body = (await expectConforms(res, 'post', PATH)) as Record<string, unknown>;

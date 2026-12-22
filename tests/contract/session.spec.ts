@@ -4,11 +4,6 @@ import { RefreshToken } from '../../src/common/sensitive/refresh-token';
 import { RunningService, type Gym } from '../support/service';
 import { expectConforms } from '../support/openapi';
 
-/**
- * Sign-in, refresh, revoke - against openapi/auth.yaml.
- *
- * Sign-in's 401 is one body for every refusal class.
- */
 const SIGN_IN = '/api/v1/auth/sign-in';
 const REFRESH = '/api/v1/auth/refresh';
 const REVOKE = '/api/v1/auth/revoke';
@@ -52,7 +47,6 @@ describe('contract: sessions', () => {
     describe('401: one body for every refusal (FR-026-FR-028, SC-007)', () => {
       let expected: string;
 
-      /** Body text with the per-request correlation id removed - otherwise byte for byte. */
       async function refusal(res: Response): Promise<string> {
         expect(res.status).toBe(401);
         const body = (await expectConforms(res, 'post', SIGN_IN)) as Record<string, unknown>;

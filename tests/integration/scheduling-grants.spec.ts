@@ -2,11 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { SignJWT, decodeJwt } from 'jose';
 import { RunningService, TOKEN_ENDPOINT_URL, testClient } from '../support/service';
 
-/**
- * 014 T016: the owner holds Scheduling's five codes; `scheduling` gets
- * tokens for exactly its scopes at People, Organization and Billing; `catalog`
- * gets `scheduling:activity-read` and nothing else new.
- */
 const CODES = ['activities.write', 'sessions.write', 'sessions.read', 'sessions.read.own', 'bookings.write'];
 
 describe('scheduling grants (014)', () => {

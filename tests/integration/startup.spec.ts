@@ -3,10 +3,6 @@ import { loadConfig } from '../../src/config/app-config';
 import { appUrl } from '../support/db';
 import { boot, testEnv, urlOf } from '../support/service';
 
-/**
- * The service starts with nothing else running,
- * reports live, and is ready exactly when its own database is. Bad configuration refuses to start without echoing a value.
- */
 const env = testEnv;
 const url = urlOf;
 
@@ -41,7 +37,6 @@ describe('startup', () => {
       expect((await fetch(url(management, '/health/live'))).status).toBe(200);
       const ready = await fetch(url(management, '/health/ready'));
       expect(ready.status).toBe(503);
-      // Down, and why - never the driver's message, which can name hosts and roles.
       expect(await ready.json()).toEqual({
         status: 'error',
         info: {},
@@ -49,7 +44,6 @@ describe('startup', () => {
         details: { database: { status: 'down' } },
       });
 
-      // Unknown routes answer in the problem-details shape, with a correlation id.
       const res = await fetch(url(application, '/api/v1/nothing-here'), {
         headers: { traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01' },
       });
@@ -97,7 +91,6 @@ describe('startup', () => {
       };
       expect(await from('203.0.113.10')).toBeUndefined();
       expect(await from('203.0.113.11')).toBeUndefined();
-      // What the proxy adds is the last address; the ones before it are the visitor's own words.
       expect(await from('198.51.100.7, 203.0.113.10')).toBe('1');
     } finally {
       await shut(running);

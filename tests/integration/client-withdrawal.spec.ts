@@ -5,12 +5,6 @@ import { RunningService, type Gym } from '../support/service';
 import type { StubPerson } from '../support/stubs';
 import { waitFor } from '../support/wait';
 
-/**
- * 013 US5: staff withdraw a client's portal access, or People deactivates the
- * client, and it ends: renewal refused at once, the credential gone (or only
- * its client profile, for a person who is staff too), and giving access again
- * means a new link and a new password.
- */
 describe('client access withdrawn (013 US5)', () => {
   let svc: RunningService;
   let owner: Gym & { secret: string };
@@ -111,7 +105,7 @@ describe('client access withdrawn (013 US5)', () => {
     expect((await withdraw(person.clientId!)).status).toBe(204);
     expect((await svc.refresh(asClient.refreshToken)).status).toBe(401);
     expect((await svc.refresh(asStaff.refreshToken)).status).toBe(200);
-    expect((await svc.signIn(gym, secret)).status).toBe(200); // no choice left: staff
+    expect((await svc.signIn(gym, secret)).status).toBe(200);
   });
 
   it('FR-004: a deactivated client loses access with no actor, once, even redelivered', async () => {

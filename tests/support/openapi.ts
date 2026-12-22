@@ -2,15 +2,6 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 
-/**
- * Checks a response against openapi/auth.yaml - the published contract every
- * provider test is written against (T043). The status must be one the
- * operation declares, and a JSON body must carry exactly what its schema
- * requires and nothing it does not allow.
- *
- * Deliberately shallow: top-level properties of object schemas, which is
- * where a leaked field or a renamed one shows up.
- */
 type Node = Record<string, unknown>;
 const doc = parse(readFileSync(join(__dirname, '..', '..', 'openapi', 'auth.yaml'), 'utf8')) as Node;
 
@@ -54,13 +45,11 @@ export async function expectConforms(res: Response, method: string, path: string
 
 const operatorPaths = () => Object.entries(doc.paths as Record<string, Node>).filter(([path]) => path.startsWith('/operator/v1/'));
 
-/** Every documented operator route that is not a plain read, as `post /operator/v1/…`. */
 export const operatorChanges = () =>
   operatorPaths()
     .flatMap(([path, item]) => ['put', 'post', 'delete', 'patch'].filter((m) => item[m]).map((m) => `${m} ${path}`))
     .sort();
 
-/** The name of every field an operator answer can carry, at any depth; errors aside. */
 export function fieldsOfAnswers(): string[] {
   const names = new Set<string>();
   const seen = new Set<unknown>();

@@ -7,10 +7,6 @@ import { EmailChangeConfirmDto } from './dto/email-change-confirm.dto';
 import { EmailChangeDto } from './dto/email-change.dto';
 import { EmailChangeService } from './email-change.service';
 
-/**
- * A client changes their own email (013 FR-026, R-911): asked with their
- * session, confirmed with no session from the link sent to the new address.
- */
 @Controller('api/v1')
 export class EmailChangeController {
   constructor(private readonly changes: EmailChangeService) {}

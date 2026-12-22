@@ -1,11 +1,5 @@
 import { Stubs } from '../tests/support/stubs';
 
-/**
- * People and Organization stubs for quickstart: one tenant "gimnasio-norte",
- * one active staff member owner@example.test. Ports match .env.example.
- *
- *   pnpm dev:stubs
- */
 async function main(): Promise<void> {
   const stubs = await Stubs.start({ people: 18082, organization: 18081 });
   const tenant = stubs.addTenant({ slug: 'gimnasio-norte', name: 'Gimnasio Norte' });

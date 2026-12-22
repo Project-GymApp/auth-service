@@ -10,20 +10,6 @@ import { Broker } from './broker.service';
 import type { DeliveryPayload } from './interfaces/delivery-payload.interface';
 import { AUTH_EXCHANGE, NOTIFICATION_EXCHANGE, SEND_ROUTING_KEY } from './topology';
 
-/**
- * Drains both outboxes to the broker as a system actor.
- *
- * Notices: in occurrence order, marked `published_at` after the broker
- * confirms. At-least-once - a crash between confirm and commit republishes,
- * which is why consumers deduplicate on eventId. A failure stops the batch so
- * order is kept.
- *
- * Delivery requests: decrypted, published persistent with `expiration` = the
- * time left to `not_after`, and DELETED on the broker's confirm - never marked
- * sent, so once drained the table is empty. A failed publish leaves
- * the row for the next pass. A row past `not_after` is deleted unpublished: an
- * expired capability is worthless to the recipient and dangerous to keep.
- */
 const BATCH = 100;
 
 @Injectable()
@@ -48,7 +34,6 @@ export class Relay {
     clearInterval(this.timer);
   }
 
-  /** One pass over both outboxes. Never throws; a database or broker outage waits for the next pass. */
   async drain(): Promise<void> {
     if (this.running) return;
     this.running = true;
@@ -77,7 +62,7 @@ export class Relay {
           await this.broker.publish(AUTH_EXCHANGE, row.eventType, row.payload, { messageId: row.id });
         } catch {
           await em.update(Outbox, { id: row.id }, { attempts: () => 'attempts + 1' });
-          return; // keep order: nothing after a failed notice goes out before it
+          return;
         }
         await em.update(Outbox, { id: row.id }, { publishedAt: () => 'now()' });
         this.metrics.notice(row.tenantId, row.eventType);
@@ -96,9 +81,6 @@ export class Relay {
         .execute();
       for (const r of expired as { tenantId: string | null; messageType: string }[]) this.metrics.delivery(r.tenantId, r.messageType, 'expired_unpublished');
 
-      // Fewest attempts first: delivery requests are independent, so a row that
-      // keeps failing - one sealed under a retired key never will succeed - must
-      // not hold back new ones until it expires.
       const rows = await em
         .createQueryBuilder(DeliveryOutbox, 'd')
         .orderBy('d.attempts')
@@ -118,8 +100,6 @@ export class Relay {
           const payload = JSON.parse(
             this.cipher.open({ ciphertext: row.ciphertext, iv: row.iv, authTag: row.authTag }, row.id),
           ) as DeliveryPayload;
-          // eventId is the row id, so a republish
-          // after a crash is recognisably the same request.
           const envelope = {
             eventId: row.id,
             eventType: 'notification.message.send',

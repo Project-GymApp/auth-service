@@ -11,15 +11,9 @@ import { Operator } from './entities/operator.entity';
 import { OperatorLink } from './entities/operator-link.entity';
 import type { LiveLink } from './interfaces/live-link.interface';
 
-/**
- * The links emailed to operators (015 R-1106): stored as SHA-256 only, one live
- * of each kind, one winner on use. They leave this service in the sealed
- * delivery request and nowhere else - no answer, log or command shows one.
- */
 const LIFETIME_MS = { INVITATION: 72 * 3_600_000, RECOVERY: 30 * 60_000 } as const;
 const MESSAGE = { INVITATION: 'OPERATOR_INVITATION', RECOVERY: 'OPERATOR_RECOVERY' } as const;
 
-/** Used, expired, replaced or never issued: one answer. */
 export function linkNotUsable(): ApiError {
   return new ApiError(410, 'link-not-usable', 'This link can no longer be used');
 }
@@ -31,7 +25,6 @@ export class OperatorLinksService {
     private readonly deliveries: DeliveryOutboxService,
   ) {}
 
-  /** Retires the previous link of this kind, stores a new one and asks for its email. */
   async send(em: EntityManager, operator: Operator, kind: OperatorLink['kind']): Promise<void> {
     await em.update(OperatorLink, { operatorId: operator.id, kind, usedAt: IsNull(), retiredAt: IsNull() }, { retiredAt: () => 'now()' });
     const id = randomUUID();
@@ -42,7 +35,6 @@ export class OperatorLinksService {
       operatorId: operator.id,
       kind,
       secretHash: sha256Hex(capability),
-      // The key goes with the link, so a page reloaded half-way shows the one already linked.
       totpSecret: kind === 'INVITATION' ? this.totp.seal(this.totp.newKey(), id) : null,
       expiresAt,
     });
@@ -56,7 +48,6 @@ export class OperatorLinksService {
     });
   }
 
-  /** The link and whose it is, or the one refusal. */
   async live(em: EntityManager, secret: Capability, kind: OperatorLink['kind']): Promise<LiveLink> {
     const link = await em
       .createQueryBuilder(OperatorLink, 'l')
@@ -67,7 +58,6 @@ export class OperatorLinksService {
     return { link, operator: await em.findOneByOrFail(Operator, { id: link.operatorId }) };
   }
 
-  /** Marks it used, only if still live: of two at once, one wins. */
   async use(em: EntityManager, linkId: string): Promise<void> {
     const { affected } = await em
       .createQueryBuilder()

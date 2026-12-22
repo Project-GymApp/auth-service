@@ -1,14 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { RunningService, type Gym } from '../support/service';
 
-/**
- * Each operation is refused with 403 to a session lacking its code - even one
- * holding every other code - and admitted to a session holding only that
- * code. No session at all is 401.
- */
 interface Op {
   readonly name: string;
-  readonly code: string | null; // null: any session
+  readonly code: string | null;
   readonly request: (ids: { roleId: string; staffId: string; email: string; clientId: string }) => { method: string; path: string; body?: unknown };
 }
 
@@ -83,7 +78,6 @@ describe('permission checks', () => {
     const staff = svc.stubs.addStaff(gym.tenant.tenantId);
     const client = svc.stubs.addClient(gym.tenant.tenantId);
     ids = { roleId: ((await created.json()) as { roleId: string }).roleId, staffId: staff.staffId!, email: staff.email, clientId: client.clientId! };
-    // Known to this gym, so the authorization view has someone to show.
     await svc.authed(owner, `/api/v1/staff/${ids.staffId}/roles/${ids.roleId}`, { method: 'PUT' });
   });
 

@@ -1,9 +1,5 @@
 import { Column, Entity, PrimaryColumn } from 'typeorm';
 
-/**
- * `credentials` (migrations 004, 011): one per person per gym, letting them sign
- * in as staff, as a client (013), or as either; no hash until the secret is set.
- */
 @Entity('credentials')
 export class Credential {
   @PrimaryColumn('uuid', { default: () => 'gen_random_uuid()' }) id!: string;

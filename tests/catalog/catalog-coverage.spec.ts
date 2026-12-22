@@ -3,17 +3,6 @@ import { join, resolve } from 'node:path';
 import type { Client } from 'pg';
 import { ownerUrl, rawClient } from '../support/db';
 
-/**
- * Every permission code Organization, People, Catalog and Billing check
- * is in this service's catalog. A code they enforce that the catalog lacks
- * could never be granted, so the operation behind it would be unreachable for
- * everyone - including the owner.
- *
- * The sources are read from ORGANIZATION_REPO, PEOPLE_REPO, CATALOG_REPO, BILLING_REPO, REPORTING_REPO and SCHEDULING_REPO (CI checks them
- * out; locally they default to the sibling folders). A missing repository
- * FAILS this test. It is never skipped: a silent skip is how the check would
- * stop happening.
- */
 const REPOS = {
   organization: process.env.ORGANIZATION_REPO ?? resolve(__dirname, '..', '..', '..', 'organization-service'),
   people: process.env.PEOPLE_REPO ?? resolve(__dirname, '..', '..', '..', 'people-service'),
@@ -31,7 +20,6 @@ function find(dir: string, name: string): string[] {
   });
 }
 
-/** A Nest service's `@RequiresPermission('module.action', ...)` codes (Catalog onward; Billing accepts any of several; Scheduling's `sessions.read.own` has three segments). */
 function nestCodesIn(repo: string): string[] {
   const src = join(repo, 'src');
   if (!existsSync(src)) throw new Error(`${repo} has no src - set CATALOG_REPO / BILLING_REPO / SCHEDULING_REPO to the checkout`);
@@ -43,7 +31,6 @@ function nestCodesIn(repo: string): string[] {
     .flatMap((m) => [...m[1].matchAll(/'([a-z_]+(?:\.[a-z_]+)+)'/g)].map((c) => c[1])));
 }
 
-/** Reporting checks codes per figure from one table, `src/common/permissions.ts`. */
 function reportingCodesIn(repo: string): string[] {
   const file = join(repo, 'src', 'common', 'permissions.ts');
   if (!existsSync(file)) throw new Error(`${repo} has no src/common/permissions.ts - set REPORTING_REPO to the checkout`);
@@ -51,7 +38,6 @@ function reportingCodesIn(repo: string): string[] {
   return [...new Set([...table.matchAll(/'([a-z_]+\.[a-z_]+)'/g)].map((m) => m[1]))];
 }
 
-/** The string constants of a Permissions.java - `"module.action"` literals. */
 function codesIn(repo: string): string[] {
   if (repo === REPOS.reporting) return reportingCodesIn(repo);
   if (repo === REPOS.catalog || repo === REPOS.billing || repo === REPOS.scheduling) return nestCodesIn(repo);

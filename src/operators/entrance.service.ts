@@ -17,16 +17,6 @@ import type { EnteredSession } from './interfaces/entered-session.interface';
 import type { RenewedSession } from './interfaces/renewed-session.interface';
 import { OperatorSessionsService } from './operator-sessions.service';
 
-/**
- * Entering the console (015 R-1104): email, password and the phone's code in
- * one request, and password and code both checked every time.
- *
- * Every refusal - unknown email, wrong password, wrong or used code, invited,
- * deactivated, locked, too many attempts from one source - is the same 401 with
- * the same body, after one Argon2 verification and never before the floor staff
- * sign-in has. The reason reaches only an aggregate metric and a log line with
- * no email.
- */
 interface EntranceRequest {
   readonly email: EmailAddress;
   readonly password: Secret;
@@ -60,7 +50,6 @@ export class EntranceService {
     else if (operator.state !== 'ACTIVE') reason = 'not_active';
     if (!allowed) reason = 'rate_limited_origin';
 
-    // The one hash. Every path reaches this line exactly once.
     const usable = operator?.state === 'ACTIVE' && allowed && !this.lockout.isLocked(operator.lockedUntil) ? operator : null;
     const verified = usable ? await this.password.verify(req.password, usable.passwordHash!) : await this.password.verifyDecoy(req.password);
     if (!usable) return this.refuse(started, reason);
@@ -76,7 +65,6 @@ export class EntranceService {
     return session;
   }
 
-  /** One answer for every reason a session is over. */
   async renew(token: SessionToken): Promise<RenewedSession> {
     const renewed = await this.db.system((em) => this.sessions.renew(em, token));
     if (!renewed) throw ApiError.unauthorized('session-ended', 'The session has ended');
@@ -87,10 +75,6 @@ export class EntranceService {
     await this.db.system((em) => this.sessions.signOut(em, token));
   }
 
-  /**
-   * Null when the code was already used, or the account changed since it was
-   * read: of two requests with one code, the conditional update lets one in.
-   */
   private accept(operator: Operator, step: number): Promise<EnteredSession | null> {
     return this.db.system(async (em) => {
       const { affected } = await em

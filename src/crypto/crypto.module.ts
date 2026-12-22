@@ -10,10 +10,6 @@ import { SessionTokens } from './session-token.service';
 import { SigningKeys } from './signing-keys.service';
 import { Totp } from './totp.service';
 
-/**
- * Keys load at construction, so a missing or undersized signing key or a
- * malformed outbox key fails startup before any port opens.
- */
 type Config = ConfigService<AppConfig, true>;
 
 @Module({

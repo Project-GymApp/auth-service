@@ -1,6 +1,5 @@
 import { Column, Entity, PrimaryColumn } from 'typeorm';
 
-/** `operator_sessions` (migration 015): one entry to the console. Its id is the access token's `sid`. */
 @Entity('operator_sessions')
 export class OperatorSession {
   @PrimaryColumn('uuid') id!: string;
