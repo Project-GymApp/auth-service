@@ -90,6 +90,10 @@ describe('contract: service tokens (001 C21)', () => {
       await refused(await tokenRequest({}, await assertion({ iss: 'billing' })), 401, 'invalid_client');
     });
 
+    it('a caller with a row in the table and no key of its own', async () => {
+      await refused(await tokenRequest({ audience: 'billing', scope: '' }, await assertion({ iss: 'payments' })), 401, 'invalid_client');
+    });
+
     it('a bad signature - another key, same kid', async () => {
       const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 3072 });
       await refused(await tokenRequest({}, await assertion({ key: privateKey })), 401, 'invalid_client');
@@ -170,7 +174,7 @@ describe('contract: service tokens (001 C21)', () => {
         expect(decodeJwt(token)).toMatchObject({ sub: 'auth', aud: service, token_use: 'service' });
       }
       expect(decodeJwt(/^Bearer (.+)$/.exec(String(calls.find((c) => c.service === 'people')!.headers.authorization))![1]).scope).toBe(
-        'people:resolve-login people:staff-active people:client-email-read people:client-email-set',
+        'people:resolve-login people:staff-active people:client-email-read people:client-email-set people:registration-confirm',
       );
     });
 
