@@ -28,6 +28,16 @@ for every internal contract, not only sessions. The same rotation answers both.
 copy impersonates nobody. Its integrity matters instead - whoever can add a file there can register a
 key under a client id C21's table grants. Mount it read-only, like the signing keys.
 
+## A registration link belongs to People
+
+Whoever registers on a gym's page (017) gets a link that People issued. This service passes it to People to
+learn whose it is and to spend it, keeps neither the link nor the address, and logs neither
+(`tests/secrets/`). Someone who already has a password is never asked for a new one: the link of a registration
+cannot change a password.
+
+`payments` is a client in the grants table for the part that will collect money. It has no key until the
+deployment adds one, and without one it can obtain nothing.
+
 ## Password hashing
 
 Passwords are hashed with **Argon2id at OWASP's minimum: 19 MiB memory, 2 iterations, 1 lane**

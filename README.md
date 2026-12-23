@@ -20,7 +20,7 @@ claims and broker messages (`parseAs`) · `@nestjs/terminus` for health · `argo
 
 | Port | Surface |
 |---|---|
-| `8083` | `/api/v1/**`: sign-in family, roles, assignments, catalog, authorization view · `/internal/v1/.well-known/jwks.json` (C13) · `/internal/v1/oauth/token`: service credentials for internal calls (C21) |
+| `8083` | `/api/v1/**`: sign-in family, a client's registration (`/auth/registration/state`, `/auth/registration`, 017), roles, assignments, catalog, authorization view · `/internal/v1/.well-known/jwks.json` (C13) · `/internal/v1/oauth/token`: service credentials for internal calls (C21) |
 | `9083` | `/operator/v1/**`: provisioning step 4, behind the server's static credential · the console's entrance and Virtue's operators (015), behind an operator's own session. Mounted on this port only, refused to any staff, client or service token |
 | `8183` | `/health/live`, `/health/ready` (own database only), `/metrics` |
 
@@ -184,6 +184,7 @@ These are the numbers the specification left to planning. All are configuration.
 | Activation link | 72 hours | FR-010 |
 | Recovery link | 30 minutes | FR-010 |
 | Recovery rate | 3 per credential per hour (durable); 20 per origin per hour, **per instance** | FR-015 |
+| Registration link | 24 hours, one use. People issues and checks it (C39, C40); nothing of it is stored here | 017 |
 | Accepted secret | 12–128 characters, no composition rules | FR-020 |
 | Access token | 10 minutes. It is also the longest a removed permission, a suspended gym or a deactivated employee keeps working | FR-032, FR-038 |
 | Operator session | 12 hours, or 30 minutes unused. Restarting or deactivating someone ends theirs; an open console is out within a minute | 015 FR-019 |
