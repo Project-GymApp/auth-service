@@ -20,7 +20,7 @@ describe('contract: an operator of Virtue enters no gym (015 FR-023)', () => {
   beforeAll(async () => (svc = await RunningService.start()));
   afterAll(() => svc.close());
 
-  it('every route that takes a session or a service token answers 401 to an operator token', async () => {
+  it.each(['an operator token', 'nobody'])('every route that takes a session or a service token answers 401 to %s', async (who) => {
     const claims = { operatorId: randomUUID(), sessionId: randomUUID() };
     const { token } = await svc.w.operatorTokens.issue(claims, new Date(Date.now() + 3_600_000));
     const { API_CONTROLLERS } = await import('../../src/app');
@@ -30,7 +30,9 @@ describe('contract: an operator of Virtue enters no gym (015 FR-023)', () => {
     expect(guarded.length).toBeGreaterThan(10);
     for (const route of guarded) {
       const [method, path] = route.split(' ');
-      const res = await svc.authed(token, path.replace(/\{[^}]+\}/g, randomUUID()), { method: method.toUpperCase(), ...(method === 'get' ? {} : { body: {} }) });
+      const url = path.replace(/\{[^}]+\}/g, randomUUID());
+      const init = { method: method.toUpperCase(), ...(method === 'get' ? {} : { body: {} }) };
+      const res = who === 'nobody' ? await svc.api(url, init) : await svc.authed(token, url, init);
       expect(`${route} ${res.status}`).toBe(`${route} 401`);
     }
   });
