@@ -136,6 +136,87 @@ paths:
         '422': { $ref: '#/components/responses/SecretOutOfBounds' }
         '503': { $ref: '#/components/responses/DependencyUnavailable' }
 
+  /api/v1/auth/registration/state:
+    post:
+      tags: [sign-in]
+      operationId: openRegistration
+      description: >
+        What the link of an online registration opens (017): whom it registers and what is left to do. Changes nothing.
+        CHOOSE_PASSWORD for whoever has none, CONFIRM for staff who gains the client profile and keeps the password,
+        ENTER for a client who already has one.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tenantSlug, capability]
+              additionalProperties: false
+              properties:
+                tenantSlug: { type: string, minLength: 1 }
+                capability: { type: string, minLength: 1 }
+      responses:
+        '200':
+          description: Whom the link registers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [next, firstName, lastName, email]
+                properties:
+                  next: { type: string, enum: [CHOOSE_PASSWORD, CONFIRM, ENTER] }
+                  firstName: { type: string }
+                  lastName: { type: string }
+                  email: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401':
+          description: Link used, expired, replaced or unknown, or a gym that cannot be used. One answer.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+
+  /api/v1/auth/registration:
+    post:
+      tags: [sign-in]
+      operationId: confirmRegistration
+      description: >
+        Confirms an online registration (017): People creates the client or finds who they already are, and the client
+        gets access with the password chosen here. `secret` is required when the state was CHOOSE_PASSWORD and ignored
+        otherwise. After a 422 or a 503 the link still works; pressing again ends in the same client.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tenantSlug, capability]
+              additionalProperties: false
+              properties:
+                tenantSlug: { type: string, minLength: 1 }
+                capability: { type: string, minLength: 1 }
+                secret: { $ref: '#/components/schemas/SecretValue' }
+      responses:
+        '200':
+          description: The address to sign in with, and what was chosen when registering.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [email]
+                properties:
+                  email: { type: string }
+                  planId: { type: string, format: uuid }
+                  branchId: { type: string, format: uuid }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401':
+          description: As the state, or a client who already has access and a password.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/SecretOutOfBounds' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+
   /api/v1/auth/secret/change:
     post:
       tags: [sign-in]

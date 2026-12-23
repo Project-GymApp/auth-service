@@ -26,6 +26,8 @@ export const REQUIRED_PATHS = [
   'self-service change',
   'self-service change: wrong current secret',
   'staff deactivated',
+  'registration: confirmed',
+  'registration: refused',
   'operator invited, access set',
   'operator access refused',
   'operator entered, session renewed and ended',
@@ -335,6 +337,34 @@ export const SCENARIOS: Partial<Record<SecretsPath, (ctx: SecretsContext) => Pro
       h.record('response', await (await svc.changeSecret(accessToken, { currentSecret: g.secret, newSecret: next, email: colleague.email })).text());
     }),
 
+  'registration: confirmed': ({ svc }) =>
+    prove(svc, 'registration confirmed', async (h, touched) => {
+      const g = await svc.activatedOwner();
+      touched.push(g.tenant.tenantId);
+      const r = svc.stubs.addRegistration(g.tenant.tenantId);
+      const secret = `chosen on registering ${randomUUID()}`;
+      h.watch(r.link, r.email, secret);
+      h.record(HOLDER, await (await registration(svc, '/state', g.tenant.slug, r.link)).text());
+      const res = await registration(svc, '', g.tenant.slug, r.link, secret);
+      if (res.status !== 200) throw new Error(`registration answered ${res.status}`);
+      h.record(HOLDER, await res.text());
+    }),
+
+  'registration: refused': ({ svc }) =>
+    prove(svc, 'registration refused', async (h, touched) => {
+      const g = await svc.activatedOwner();
+      touched.push(g.tenant.tenantId);
+      const r = svc.stubs.addRegistration(g.tenant.tenantId);
+      const secret = `never set secret ${randomUUID()}`;
+      const forged = `forged-${randomUUID()}`;
+      h.watch(r.link, r.email, secret, forged, 'short-ish');
+      h.record('response', await (await registration(svc, '', g.tenant.slug, forged, secret)).text());
+      h.record('response', await (await registration(svc, '', g.tenant.slug, r.link, 'short-ish')).text());
+      svc.stubs.mode.people = 'refuse';
+      h.record('response', await (await registration(svc, '', g.tenant.slug, r.link, secret)).text());
+      svc.stubs.mode.people = 'answer';
+    }),
+
   'staff deactivated': ({ svc }) =>
     prove(svc, 'staff deactivated', async (h, touched) => {
       const g = await svc.activatedOwner();
@@ -392,6 +422,10 @@ function redeem(svc: RunningService, tenantSlug: string, capability: string, ema
   return svc.api('/api/v1/auth/secret', { method: 'POST', body: { tenantSlug, capability, email, secret } });
 }
 
+function registration(svc: RunningService, step: '' | '/state', tenantSlug: string, capability: string, secret?: string): Promise<Response> {
+  return svc.api(`/api/v1/auth/registration${step}`, { method: 'POST', body: { tenantSlug, capability, ...(secret ? { secret } : {}) } });
+}
+
 async function prove(
   svc: RunningService,
   where: string,
@@ -421,6 +455,9 @@ async function prove(
   control?.();
   h.assertClean(where, {
     allow: (w) =>
-      w === HOLDER || w === 'broker notification/message.send' || w === 'outbound people POST /internal/v1/people/resolve-login',
+      w === HOLDER ||
+      w === 'broker notification/message.send' ||
+      w === 'outbound people POST /internal/v1/people/resolve-login' ||
+      w.startsWith('outbound people POST /internal/v1/registrations/'),
   });
 }

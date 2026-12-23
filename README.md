@@ -39,6 +39,7 @@ src/
   sessions/         renewal and sign-out; the refresh token's whole life
   recovery/         recovery requests
   secrets/          activation and recovery redemption, self-service change, capabilities
+  registration/     a client who registers online opens the link and chooses a password (017)
   roles/            roles and their composition, the protected role
   staff/            assignments, direct grants, the authorization view (C12)
   permissions/      the catalog (cached), effective permissions

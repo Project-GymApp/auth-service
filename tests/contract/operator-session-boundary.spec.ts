@@ -8,6 +8,8 @@ const NO_SESSION = [
   'post /api/v1/auth/revoke',
   'post /api/v1/auth/recovery',
   'post /api/v1/auth/secret',
+  'post /api/v1/auth/registration/state',
+  'post /api/v1/auth/registration',
   'post /api/v1/auth/email-change/confirm',
   'post /internal/v1/oauth/token',
   'get /internal/v1/.well-known/jwks.json',

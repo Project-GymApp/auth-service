@@ -22,6 +22,15 @@ interface LiveCapability {
   readonly pendingEmail: Buffer | null;
 }
 
+export async function supersedeLive(em: EntityManager, credentialId: string): Promise<void> {
+  await em
+    .createQueryBuilder()
+    .update(SecretCapability)
+    .set({ retiredAt: () => 'now()', retiredReason: 'SUPERSEDED' })
+    .where('credential_id = :credentialId AND retired_at IS NULL AND expires_at > now()', { credentialId })
+    .execute();
+}
+
 export async function issueCapability(
   em: EntityManager,
   tenantId: string,
@@ -30,12 +39,7 @@ export async function issueCapability(
   lifetimeMs: number,
   sealPendingEmail?: (rowId: string) => Buffer,
 ): Promise<Issued> {
-  await em
-    .createQueryBuilder()
-    .update(SecretCapability)
-    .set({ retiredAt: () => 'now()', retiredReason: 'SUPERSEDED' })
-    .where('credential_id = :credentialId AND retired_at IS NULL AND expires_at > now()', { credentialId })
-    .execute();
+  await supersedeLive(em, credentialId);
   const capability = newCapability();
   const expiresAt = new Date(Date.now() + lifetimeMs);
   const id = randomUUID();

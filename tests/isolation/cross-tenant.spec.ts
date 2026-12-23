@@ -83,6 +83,21 @@ const CASES: Record<string, (ctx: Ctx) => Promise<void>> = {
     expect((await svc.api('/api/v1/auth/secret', { method: 'POST', body: body(a.tenant.slug) })).status).toBe(204);
   },
 
+  'post /api/v1/auth/registration/state': async ({ svc, a, b }) => {
+    const { link } = svc.stubs.addRegistration(a.tenant.tenantId);
+    const open = (tenantSlug: string) => svc.api('/api/v1/auth/registration/state', { method: 'POST', body: { tenantSlug, capability: link } });
+    expect((await open(b.tenant.slug)).status).toBe(401);
+    expect((await open(a.tenant.slug)).status).toBe(200);
+  },
+
+  'post /api/v1/auth/registration': async ({ svc, a, b }) => {
+    const { link } = svc.stubs.addRegistration(a.tenant.tenantId);
+    const confirm = (tenantSlug: string) =>
+      svc.api('/api/v1/auth/registration', { method: 'POST', body: { tenantSlug, capability: link, secret: 'a client of gym A only' } });
+    expect((await confirm(b.tenant.slug)).status).toBe(401);
+    expect((await confirm(a.tenant.slug)).status).toBe(200);
+  },
+
   'post /api/v1/auth/recovery': async ({ svc, a, b }) => {
     expect((await svc.recover(a, a.owner.email, b.tenant.slug)).status).toBe(202);
     expect((await svc.recover(a)).status).toBe(202);

@@ -12,7 +12,7 @@ export class Metrics {
 
   private readonly outcomes = new Counter({
     name: 'auth_outcomes_total',
-    help: 'Sign-in, renewal, recovery and capability outcomes, by class',
+    help: 'Sign-in, renewal, recovery, capability and registration outcomes, by class',
     labelNames: ['tenant', 'flow', 'outcome'] as const,
     registers: [this.registry],
   });

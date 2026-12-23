@@ -50,7 +50,7 @@ describe('scheduling grants (014)', () => {
   it('scheduling gets exactly its scopes at People, Organization and Billing', async () => {
     const expected: Record<string, string[]> = {
       people: ['people:person-summary', 'people:person-summaries', 'people:staff-active', 'people:client-email-read'],
-      organization: ['organization:tenant-identity', 'organization:branches-list'],
+      organization: ['organization:tenant-identity', 'organization:branches-list', 'organization:public-page'],
       billing: ['billing:booking-eligibility'],
     };
     for (const [audience, scopes] of Object.entries(expected)) {

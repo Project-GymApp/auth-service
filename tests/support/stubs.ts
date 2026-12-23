@@ -25,6 +25,18 @@ export interface StubPerson {
   displayName: string;
 }
 
+export interface StubRegistration {
+  tenantId: string;
+  link: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  planId: string | null;
+  branchId: string | null;
+  confirmed: StubPerson | null;
+  closed: boolean;
+}
+
 export interface Recorded {
   service: 'people' | 'organization';
   method: string;
@@ -36,6 +48,7 @@ export interface Recorded {
 export class Stubs {
   readonly tenants: StubTenant[] = [];
   readonly persons: StubPerson[] = [];
+  readonly registrations: StubRegistration[] = [];
   readonly requests: Recorded[] = [];
   readonly mode: Record<'people' | 'organization', Mode> = { people: 'answer', organization: 'answer' };
   override?: (service: 'people' | 'organization', path: string) => [number, unknown] | undefined;
@@ -93,6 +106,37 @@ export class Stubs {
       displayName: 'Laura Gómez',
       ...over,
     });
+  }
+
+  addRegistration(tenantId: string, over: Partial<StubRegistration> = {}): StubRegistration {
+    const r: StubRegistration = {
+      tenantId,
+      link: `registration-link-${randomUUID()}`,
+      email: `new-${randomUUID().slice(0, 8)}@example.test`,
+      firstName: 'Laura',
+      lastName: 'Gómez',
+      planId: null,
+      branchId: null,
+      confirmed: null,
+      closed: false,
+      ...over,
+    };
+    this.registrations.push(r);
+    return r;
+  }
+
+  private registration(act: string, tenantId: unknown, link?: string): [number, unknown] {
+    if (typeof tenantId !== 'string') return [400, { title: 'tenant header missing' }];
+    const r = this.registrations.find((x) => x.tenantId === tenantId && x.link === link && !x.closed);
+    if (!r || (act === 'resolve' && r.confirmed)) return [404, { title: 'not found' }];
+    const known = this.persons.find((x) => x.tenantId === tenantId && x.email.toLowerCase() === r.email.toLowerCase());
+    if (act === 'resolve') {
+      return [200, { person: known ? (known.clientId ? 'CLIENT' : 'STAFF') : 'NEW', userId: known?.userId ?? null, firstName: r.firstName, lastName: r.lastName, email: r.email }];
+    }
+    r.confirmed ??= known ?? this.addClient(tenantId, { email: r.email });
+    r.confirmed.clientId ??= randomUUID();
+    r.confirmed.clientStatus ??= 'ACTIVE';
+    return [200, { userId: r.confirmed.userId, clientId: r.confirmed.clientId, email: r.email, planId: r.planId, branchId: r.branchId }];
   }
 
   async stop(): Promise<void> {
@@ -164,6 +208,10 @@ export class Stubs {
           : { found: false },
       ];
     }
+    const registration = /^\/internal\/v1\/registrations\/(resolve|confirm)$/.exec(url);
+    if (req.method === 'POST' && registration) {
+      return this.registration(registration[1], req.headers['x-virtue-tenant-id'], (JSON.parse(body || '{}') as { link?: string }).link);
+    }
     const clientEmail = /^\/internal\/v1\/clients\/([^/]+)\/email$/.exec(url);
     if (req.method === 'GET' && clientEmail) {
       const tenantId = req.headers['x-virtue-tenant-id'];
@@ -223,6 +271,7 @@ function send(res: ServerResponse, status: number, payload: unknown): void {
 function scopeOf(service: 'people' | 'organization', url: string, method?: string): string {
   if (service === 'people') {
     if (url.endsWith('/resolve-login')) return 'people:resolve-login';
+    if (url.includes('/registrations/')) return 'people:registration-confirm';
     if (/\/clients\/[^/]+\/email$/.test(url)) return method === 'PUT' ? 'people:client-email-set' : 'people:client-email-read';
     return 'people:staff-active';
   }

@@ -15,6 +15,7 @@ import { OperatorsModule } from './operators/operators.module';
 import { OwnerAccessModule } from './owner-access/owner-access.module';
 import { PermissionsModule } from './permissions/permissions.module';
 import { RecoveryModule } from './recovery/recovery.module';
+import { RegistrationModule } from './registration/registration.module';
 import { RolesModule } from './roles/roles.module';
 import { SecretsModule } from './secrets/secrets.module';
 import { ServiceCredentialsModule } from './service-credentials/service-credentials.module';
@@ -26,7 +27,7 @@ import { ClientAccessModule } from './client-access/client-access.module';
 import { MeModule } from './me/me.module';
 import type { Listeners } from './common/interfaces/listeners.interface';
 
-export const API_MODULES: Type[] = [SignInModule, SessionsModule, RecoveryModule, SecretsModule, PermissionsModule, RolesModule, StaffModule, ClientAccessModule, MeModule, JwksModule, ServiceCredentialsModule, OwnerAccessModule];
+export const API_MODULES: Type[] = [SignInModule, SessionsModule, RecoveryModule, SecretsModule, RegistrationModule, PermissionsModule, RolesModule, StaffModule, ClientAccessModule, MeModule, JwksModule, ServiceCredentialsModule, OwnerAccessModule];
 export const OPERATOR_MODULES: Type[] = [OperatorModule, OperatorsModule];
 export const MANAGEMENT_MODULES: Type[] = [HealthModule];
 
